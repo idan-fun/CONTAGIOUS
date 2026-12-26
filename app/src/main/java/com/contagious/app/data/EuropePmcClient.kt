@@ -1,0 +1,443 @@
+package com.contagious.app.data
+
+import com.contagious.app.model.Article
+import com.contagious.app.model.ContagiousCatalog
+import com.contagious.app.model.FeedConfig
+import com.contagious.app.model.ScientificJournal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+
+data class FetchFeedResult(
+    val articles: List<Article>,
+    val isOfflineSample: Boolean,
+    val errorMessage: String? = null
+)
+
+class EuropePmcClient(
+    private val baseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    companion object {
+        private val HTML_TAG_REGEX = Regex("<[^>]+>")
+        private val MULTI_SPACE_REGEX = Regex("\\s+")
+        private const val GENERAL_ID_SCOPE =
+            "(infection OR infectious OR virus OR viral OR bacteria OR bacterial OR pathogen OR " +
+                "vaccine OR antimicrobial OR antibiotic OR sepsis OR outbreak OR pandemic OR " +
+                "tuberculosis OR malaria OR HIV OR influenza OR dengue OR fungal OR mpox)"
+    }
+
+    suspend fun fetchRecentArticles(
+        config: FeedConfig,
+        today: LocalDate = LocalDate.now()
+    ): FetchFeedResult = withContext(Dispatchers.IO) {
+        val journalsToQuery = ContagiousCatalog.journals.filter {
+            config.selectedJournalIds.isEmpty() || it.id in config.selectedJournalIds
+        }
+        if (journalsToQuery.isEmpty()) {
+            return@withContext FetchFeedResult(emptyList(), isOfflineSample = false)
+        }
+
+        val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
+        val fromDate = today.minusDays(maxDays.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val toDate = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+        val dedicatedJournals = journalsToQuery.filter { !it.isGeneralMedicine }
+        val generalJournals = journalsToQuery.filter { it.isGeneralMedicine }
+
+        val categoryClause = buildCategoryClause(config.selectedCategoryIds)
+        val queries = mutableListOf<Pair<String, Int>>()
+
+        if (dedicatedJournals.isNotEmpty()) {
+            // Split into balanced batches so high-volume journals don't starve specialized ones
+            dedicatedJournals.chunked(6).forEach { batch ->
+                val issnClause = buildIssnClause(batch)
+                val q = buildString {
+                    append(issnClause)
+                    append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                    if (categoryClause != null) {
+                        append(" AND ").append(categoryClause)
+                    }
+                }
+                queries.add(q to 40)
+            }
+        }
+
+        if (generalJournals.isNotEmpty()) {
+            val issnClause = buildIssnClause(generalJournals)
+            val topicClause = categoryClause ?: GENERAL_ID_SCOPE
+            val q = "$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]"
+            queries.add(q to 35)
+        }
+
+        val fetchedArticles = mutableListOf<Article>()
+        var lastError: String? = null
+        var anySuccess = false
+
+        coroutineScope {
+            val tasks = queries.map { (query, pageSize) ->
+                async {
+                    runCatching { executeSearch(query, pageSize) }
+                }
+            }
+            tasks.awaitAll().forEach { result ->
+                result.onSuccess { list ->
+                    anySuccess = true
+                    fetchedArticles.addAll(list)
+                }.onFailure { err ->
+                    lastError = err.message ?: "Network error"
+                }
+            }
+        }
+
+        if (!anySuccess) {
+            return@withContext FetchFeedResult(
+                articles = OfflineSampleData.buildSampleArticles(today),
+                isOfflineSample = true,
+                errorMessage = lastError ?: "Unable to reach Europe PMC"
+            )
+        }
+
+        val deduplicated = fetchedArticles
+            .distinctBy { it.id }
+
+        FetchFeedResult(
+            articles = deduplicated,
+            isOfflineSample = false,
+            errorMessage = null
+        )
+    }
+
+    private fun buildIssnClause(journals: List<ScientificJournal>): String {
+        val issns = journals.flatMap { listOf(it.issn, it.eIssn) }.distinct()
+        return "(" + issns.joinToString(" OR ") { "ISSN:\"$it\"" } + ")"
+    }
+
+    private fun buildCategoryClause(selectedCategoryIds: Set<String>): String? {
+        if (selectedCategoryIds.isEmpty() || selectedCategoryIds.size >= ContagiousCatalog.categories.size) {
+            return null
+        }
+        val terms = ContagiousCatalog.categories
+            .filter { it.id in selectedCategoryIds }
+            .flatMap { it.queryTerms.take(4) }
+            .distinct()
+            .take(18)
+        if (terms.isEmpty()) return null
+        return "(" + terms.joinToString(" OR ") { term ->
+            if (term.contains(" ")) "\"$term\"" else term
+        } + ")"
+    }
+
+    private fun executeSearch(query: String, pageSize: Int): List<Article> {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("resultType", "core")
+            .addQueryParameter("pageSize", pageSize.toString())
+            .addQueryParameter("format", "json")
+            .addQueryParameter("sort", "P_PDATE_D desc")
+            .build()
+
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)")
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Europe PMC HTTP ${response.code}")
+            }
+            val body = response.body?.string().orEmpty()
+            return parseResponseJson(body)
+        }
+    }
+
+    internal fun parseResponseJson(jsonText: String): List<Article> {
+        val parsed = json.decodeFromString<EpmcSearchResponse>(jsonText)
+        val rawResults = parsed.resultList?.result.orEmpty()
+        return rawResults.mapNotNull { item -> mapToArticle(item) }
+    }
+
+    private fun mapToArticle(item: EpmcArticleDto): Article? {
+        val cleanTitle = cleanMarkup(item.title).trim().trimEnd('.')
+        if (cleanTitle.isBlank()) return null
+
+        val journalDto = item.journalInfo?.journal
+        val matchedJournal = ContagiousCatalog.matchJournal(
+            issnRaw = journalDto?.issn ?: item.journalIssn,
+            eIssnRaw = journalDto?.essn,
+            titleRaw = journalDto?.title ?: item.journalTitle
+        ) ?: return null
+
+        val firstAuthor = extractFirstAuthor(item)
+        val rawAbstract = cleanMarkup(item.abstractText)
+        val description = if (rawAbstract.isNotBlank()) {
+            rawAbstract
+        } else {
+            "Recently published in ${matchedJournal.name}. Open the full text for methodology, clinical findings, and supporting data."
+        }
+
+        val fullTextUrl = resolveFullTextUrl(item) ?: return null
+        val pubDate = normalizeDate(item.firstPublicationDate, item.pubYear)
+        val categories = ContagiousCatalog.classifyCategories(cleanTitle, rawAbstract)
+        val stableId = item.doi?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: item.pmid?.takeIf { it.isNotEmpty() }
+            ?: item.id?.takeIf { it.isNotEmpty() }
+            ?: "${matchedJournal.id}_${cleanTitle.hashCode()}"
+
+        val isOa = item.isOpenAccess.equals("Y", ignoreCase = true) ||
+            !item.pmcid.isNullOrBlank() ||
+            matchedJournal.isOpenAccess
+
+        return Article(
+            id = stableId,
+            title = cleanTitle,
+            description = description,
+            fullTextUrl = fullTextUrl,
+            firstAuthor = firstAuthor,
+            journalId = matchedJournal.id,
+            journalName = matchedJournal.name,
+            impactFactor = matchedJournal.impactFactor,
+            publishedDateIso = pubDate,
+            categoryIds = categories,
+            doi = item.doi,
+            pmid = item.pmid,
+            isOpenAccess = isOa
+        )
+    }
+
+    private fun extractFirstAuthor(item: EpmcArticleDto): String {
+        val first = item.authorList?.author?.firstOrNull()
+        if (first != null) {
+            val combined = listOfNotNull(
+                first.firstName?.trim()?.takeIf { it.isNotEmpty() },
+                first.lastName?.trim()?.takeIf { it.isNotEmpty() }
+            ).joinToString(" ")
+            if (combined.isNotBlank()) return combined
+            if (!first.fullName.isNullOrBlank()) return first.fullName.trim()
+            if (!first.collectiveName.isNullOrBlank()) return first.collectiveName.trim()
+        }
+        val fromString = item.authorString?.split(",")?.firstOrNull()?.trim()?.trimEnd('.')
+        return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
+    }
+
+    private fun resolveFullTextUrl(item: EpmcArticleDto): String? {
+        val urls = item.fullTextUrlList?.fullTextUrl.orEmpty()
+        // Prefer free/open-access HTML full text first, then DOI link, then any valid URL
+        val oaHtml = urls.firstOrNull {
+            it.availabilityCode.equals("OA", ignoreCase = true) &&
+                it.documentStyle.equals("html", ignoreCase = true) &&
+                !it.url.isNullOrBlank()
+        }?.url
+        if (!oaHtml.isNullOrBlank()) return oaHtml
+
+        val anyOa = urls.firstOrNull {
+            it.availabilityCode.equals("OA", ignoreCase = true) && !it.url.isNullOrBlank()
+        }?.url
+        if (!anyOa.isNullOrBlank()) return anyOa
+
+        if (!item.doi.isNullOrBlank()) {
+            return "https://doi.org/${item.doi.trim()}"
+        }
+
+        val firstUrl = urls.firstOrNull { !it.url.isNullOrBlank() }?.url
+        if (!firstUrl.isNullOrBlank()) return firstUrl
+
+        if (!item.pmcid.isNullOrBlank()) {
+            return "https://europepmc.org/article/PMC/${item.pmcid.trim()}"
+        }
+        if (!item.pmid.isNullOrBlank()) {
+            return "https://pubmed.ncbi.nlm.nih.gov/${item.pmid.trim()}/"
+        }
+        return null
+    }
+
+    private fun normalizeDate(firstPublicationDate: String?, pubYear: String?): String {
+        val trimmed = firstPublicationDate?.trim().orEmpty()
+        if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
+            return trimmed
+        }
+        val year = pubYear?.trim()?.takeIf { Regex("^\\d{4}$").matches(it) }
+            ?: LocalDate.now().year.toString()
+        return "$year-01-01"
+    }
+
+    internal fun cleanMarkup(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw
+            .replace(HTML_TAG_REGEX, " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&nbsp;", " ")
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+    }
+}
+
+@Serializable
+private data class EpmcSearchResponse(
+    val hitCount: Int = 0,
+    val resultList: EpmcResultList? = null
+)
+
+@Serializable
+private data class EpmcResultList(
+    val result: List<EpmcArticleDto> = emptyList()
+)
+
+@Serializable
+private data class EpmcArticleDto(
+    val id: String? = null,
+    val pmid: String? = null,
+    val pmcid: String? = null,
+    val doi: String? = null,
+    val title: String? = null,
+    val abstractText: String? = null,
+    val authorString: String? = null,
+    val authorList: EpmcAuthorList? = null,
+    val firstPublicationDate: String? = null,
+    val pubYear: String? = null,
+    val isOpenAccess: String? = null,
+    val journalTitle: String? = null,
+    val journalIssn: String? = null,
+    val journalInfo: EpmcJournalInfo? = null,
+    val fullTextUrlList: EpmcFullTextUrlList? = null
+)
+
+@Serializable
+private data class EpmcAuthorList(
+    val author: List<EpmcAuthorDto> = emptyList()
+)
+
+@Serializable
+private data class EpmcAuthorDto(
+    val fullName: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val collectiveName: String? = null
+)
+
+@Serializable
+private data class EpmcJournalInfo(
+    val journal: EpmcJournalDto? = null
+)
+
+@Serializable
+private data class EpmcJournalDto(
+    val title: String? = null,
+    val issn: String? = null,
+    val essn: String? = null
+)
+
+@Serializable
+private data class EpmcFullTextUrlList(
+    val fullTextUrl: List<EpmcFullTextUrlDto> = emptyList()
+)
+
+@Serializable
+private data class EpmcFullTextUrlDto(
+    val availabilityCode: String? = null,
+    val documentStyle: String? = null,
+    val url: String? = null
+)
+
+object OfflineSampleData {
+    fun buildSampleArticles(today: LocalDate = LocalDate.now()): List<Article> = listOf(
+        Article(
+            id = "sample-lancet-id-1",
+            title = "Global Genomic Surveillance of Carbapenem-Resistant Klebsiella pneumoniae Lineages Across 42 Referral Hospitals",
+            description = "Prospective multicenter genomic sequencing reveals rapid clonal spread of high-risk hypervirulent carbapenemase-producing K. pneumoniae clusters and evaluates rapid molecular screening protocols to curtail nosocomial transmission.",
+            fullTextUrl = "https://www.thelancet.com/journals/laninf/home",
+            firstAuthor = "Elena Vance-Morales",
+            journalId = "lancet_id",
+            journalName = "The Lancet Infectious Diseases",
+            impactFactor = 36.4,
+            publishedDateIso = today.minusDays(1).toString(),
+            categoryIds = listOf("amr", "bacterial", "epidemiology"),
+            isOpenAccess = false
+        ),
+        Article(
+            id = "sample-nejm-2",
+            title = "Phase 3 Randomized Trial of a Next-Generation Quadrivalent mRNA Influenza Vaccine in Older Adults",
+            description = "In a double-blind trial involving 24,500 adults aged 65 years and older, an updated mRNA influenza candidate demonstrated superior hemagglutination-inhibition titers and reduced laboratory-confirmed hospitalization.",
+            fullTextUrl = "https://www.nejm.org/infectious-disease",
+            firstAuthor = "Marcus H. Lindholm",
+            journalId = "nejm",
+            journalName = "New England Journal of Medicine",
+            impactFactor = 96.2,
+            publishedDateIso = today.minusDays(2).toString(),
+            categoryIds = listOf("vaccines", "virology", "diagnostics"),
+            isOpenAccess = false
+        ),
+        Article(
+            id = "sample-eid-3",
+            title = "Echinocandin-Resistant and Panresistant Candida auris Outbreak Investigations and Environmental Persistence",
+            description = "Whole-genome epidemiology of clinical and environmental swabs from acute-care facilities characterizes FKS1 resistance mutations and validates sporicidal surface disinfection cycles.",
+            fullTextUrl = "https://wwwnc.cdc.gov/eid/",
+            firstAuthor = "Anna D. Baker",
+            journalId = "eid",
+            journalName = "Emerging Infectious Diseases",
+            impactFactor = 7.2,
+            publishedDateIso = today.minusDays(3).toString(),
+            categoryIds = listOf("mycology", "amr", "epidemiology"),
+            isOpenAccess = true
+        ),
+        Article(
+            id = "sample-cid-4",
+            title = "Short-Course Oral Bedaquiline-Pretomanid Regimens for Drug-Resistant Pulmonary Tuberculosis",
+            description = "Longitudinal 12-month follow-up demonstrates sustained sputum culture conversion with markedly reduced peripheral neuropathy compared with standard-of-care regimens.",
+            fullTextUrl = "https://academic.oup.com/cid",
+            firstAuthor = "Priya N. Subramanian",
+            journalId = "cid",
+            journalName = "Clinical Infectious Diseases",
+            impactFactor = 8.2,
+            publishedDateIso = today.minusDays(5).toString(),
+            categoryIds = listOf("tb", "amr", "diagnostics"),
+            isOpenAccess = false
+        ),
+        Article(
+            id = "sample-lancet-5",
+            title = "Twice-Yearly Lenacapavir Pre-Exposure Prophylaxis for HIV Prevention in High-Incidence Cohorts",
+            description = "Extended cohort safety and efficacy analysis confirms high adherence and durable viral protection across diverse urban and rural clinics.",
+            fullTextUrl = "https://www.thelancet.com/",
+            firstAuthor = "Thandiwe M. Dlamini",
+            journalId = "lancet",
+            journalName = "The Lancet",
+            impactFactor = 98.4,
+            publishedDateIso = today.minusDays(6).toString(),
+            categoryIds = listOf("hiv_sti", "diagnostics"),
+            isOpenAccess = false
+        ),
+        Article(
+            id = "sample-nat-micro-6",
+            title = "Bacteriophage-Antibiotic Synergy Resensitizes Multidrug-Resistant Pseudomonas aeruginosa Biofilms",
+            description = "Mechanistic cryo-EM and murine lung infection models demonstrate how efflux-pump-targeting lytic phages restore beta-lactam susceptibility in chronic airway biofilms.",
+            fullTextUrl = "https://www.nature.com/nmicrobiol/",
+            firstAuthor = "Kenji Takahashi",
+            journalId = "nat_micro",
+            journalName = "Nature Microbiology",
+            impactFactor = 20.5,
+            publishedDateIso = today.minusDays(8).toString(),
+            categoryIds = listOf("amr", "bacterial", "diagnostics"),
+            isOpenAccess = false
+        )
+    )
+}

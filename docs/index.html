@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="CONTAGIOUS — Android app delivering a live feed of recent infectious diseases scientific articles from leading medical & microbiology journals, sortable by publish date and impact factor.">
+  <title>CONTAGIOUS — Infectious Diseases Research Feed for Android</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #07111a;
+      --surface: #0e1d2b;
+      --surface-2: #15293b;
+      --surface-3: #1d354c;
+      --border: #233b52;
+      --emerald: #34d399;
+      --emerald-dark: #059669;
+      --sky: #38bdf8;
+      --crimson: #f43f5e;
+      --crimson-soft: rgba(244, 63, 94, 0.14);
+      --gold: #f59e0b;
+      --gold-soft: rgba(245, 158, 11, 0.15);
+      --text: #f8fafc;
+      --text-2: #cbd5e1;
+      --muted: #94a3b8;
+      --scrollbar-thumb: #2c4a66;
+      --scrollbar-track: #0a1622;
+      accent-color: var(--emerald);
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      :root { scrollbar-width: auto; }
+      ::-webkit-scrollbar { width: 10px; height: 10px; }
+      ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #102a3b 0%, var(--canvas) 48%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    a { color: var(--emerald); }
+    .container { max-width: 1140px; margin: 0 auto; padding: 0 20px; }
+
+    /* Top Nav */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(7, 17, 26, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(35, 59, 82, 0.7);
+    }
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand img {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2px solid rgba(52, 211, 153, 0.45);
+    }
+    .brand-title {
+      font-size: 1.32rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+    .brand-title span { color: var(--emerald); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .nav-links a, .nav-links button {
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-2);
+      text-decoration: none;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 7px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .nav-links a:hover, .nav-links button:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .btn-tea {
+      background: var(--gold-soft) !important;
+      border-color: rgba(245, 158, 11, 0.45) !important;
+      color: var(--gold) !important;
+    }
+    .btn-tea:hover { background: rgba(245, 158, 11, 0.25) !important; }
+
+    /* Hero */
+    .hero {
+      padding: 48px 0 36px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; padding-top: 28px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--emerald);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 14px 0 12px;
+      font-size: clamp(2rem, 4vw, 3.1rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0 0 22px;
+      color: var(--text-2);
+      font-size: 1.04rem;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font: inherit;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn-primary {
+      background: var(--emerald);
+      color: #04261b;
+    }
+    .btn-primary:hover { background: #4ade80; }
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-3); }
+    .btn-gold {
+      background: var(--gold);
+      color: #2a1800;
+    }
+    .btn-gold:hover { background: #fbbf24; }
+    .apk-meta {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .apk-meta code {
+      color: var(--text-2);
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .hero-visual {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .hero-banner {
+      width: 100%;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
+      display: block;
+    }
+    .logo-float {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 16px;
+      width: 100%;
+    }
+    .logo-float img {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .logo-float strong { display: block; font-size: 0.95rem; }
+    .logo-float span { color: var(--muted); font-size: 0.84rem; }
+
+    /* Sections */
+    section { padding: 36px 0; }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .section-head h2 { margin: 0 0 6px; font-size: 1.65rem; }
+    .section-head p { margin: 0; color: var(--muted); }
+
+    /* Feature Grid */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .feature-card h3 { margin: 0 0 8px; font-size: 1.05rem; color: var(--emerald); }
+    .feature-card p { margin: 0; color: var(--text-2); font-size: 0.92rem; }
+
+    /* Live Preview Controls */
+    .preview-shell {
+      background: rgba(14, 29, 43, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .sort-group {
+      display: inline-flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip-btn {
+      font: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      cursor: pointer;
+    }
+    .chip-btn[aria-pressed="true"] {
+      background: var(--emerald);
+      color: #04261b;
+      border-color: var(--emerald);
+    }
+    .chip-btn:hover:not([aria-pressed="true"]) {
+      background: var(--surface-3);
+      color: var(--text);
+    }
+    .toolbar-right {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .search-input {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 11px;
+      font: inherit;
+      font-size: 0.9rem;
+      min-width: 220px;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    /* Article Cards (modern container-query cards) */
+    .feed-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 16px;
+    }
+    .article-card {
+      container-type: inline-size;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .article-card > header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .journal-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding-top: 6px;
+      text-align: center;
+    }
+    .journal-badge::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      background: var(--j-accent, var(--emerald));
+    }
+    .journal-badge strong {
+      font-size: 0.72rem;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+    .journal-badge span {
+      font-size: 0.48rem;
+      font-weight: 700;
+      opacity: 0.85;
+      color: #fff;
+      text-transform: uppercase;
+    }
+    .journal-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .journal-name {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-top: 3px;
+      font-size: 0.75rem;
+    }
+    .if-pill {
+      background: var(--gold-soft);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: var(--gold);
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 6px;
+    }
+    .oa-pill {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--emerald);
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+    .date-meta { color: var(--muted); }
+    .article-card h3 {
+      margin: 0;
+      font-size: 1.04rem;
+      line-height: 1.35;
+    }
+    .author-pill {
+      display: inline-block;
+      background: var(--surface-2);
+      color: var(--sky);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      align-self: flex-start;
+    }
+    .article-desc {
+      margin: 0;
+      color: var(--text-2);
+      font-size: 0.89rem;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .cat-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .cat-tag {
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .article-card > footer {
+      margin-top: auto;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding-top: 6px;
+    }
+    .btn-fulltext {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      background: var(--emerald);
+      color: #04261b;
+      font-weight: 800;
+      font-size: 0.86rem;
+      padding: 9px 12px;
+      border-radius: 10px;
+    }
+    .btn-fulltext:hover { background: #4ade80; }
+    .btn-remove {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(244, 63, 94, 0.5);
+      background: var(--crimson-soft);
+      color: #fda4af;
+      cursor: pointer;
+    }
+    .btn-remove:hover { background: rgba(244, 63, 94, 0.25); }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Native Modal Dialog for Configuration Panel */
+    dialog {
+      max-width: 780px;
+      width: calc(100% - 28px);
+      max-height: 88dvh;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+    }
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+    dialog::backdrop {
+      background: rgba(3, 9, 16, 0.78);
+      backdrop-filter: blur(5px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .dialog-header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .dialog-header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .dialog-body {
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .config-group h2 {
+      margin: 0 0 6px;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .config-group p {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .mini-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--emerald);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px;
+    }
+    .choice-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 2px solid transparent;
+      cursor: pointer;
+      font-size: 0.86rem;
+    }
+    .choice-card:has(> input:checked) {
+      border-color: var(--emerald);
+      background: rgba(52, 211, 153, 0.1);
+    }
+    .choice-card input {
+      width: 17px;
+      height: 17px;
+      flex-shrink: 0;
+    }
+    .days-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .days-row input[type="range"] { flex: 1; min-width: 180px; }
+    .days-badge {
+      background: var(--surface-2);
+      border: 1px solid var(--emerald);
+      color: var(--emerald);
+      padding: 4px 12px;
+      border-radius: 10px;
+      font-weight: 800;
+    }
+    .dialog-footer {
+      position: sticky;
+      bottom: 0;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 14px 22px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Buy Me a Tea Banner */
+    .tea-card {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(14, 29, 43, 0.95));
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 20px;
+      padding: 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .tea-card h2 { margin: 0 0 8px; color: var(--gold); }
+    .tea-card p { margin: 0; color: var(--text-2); max-width: 640px; }
+
+    footer.site-footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 44px;
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="#top">
+        <img src="assets/contagious-logo.png" alt="CONTAGIOUS circular cartoon Most Wanted bacteria logo">
+        <span class="brand-title"><span>CONTA</span>GIOUS</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#live-feed">Live Feed Demo</a>
+        <a href="#download">Download APK</a>
+        <a href="https://github.com/idan-fun/CONTAGIOUS" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn-tea" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">🍵 Buy Me a Tea</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">Android Research Feed · Open Source</span>
+        <h1>Track the Latest Infectious Diseases Studies — Straight from Top Journals</h1>
+        <p>
+          <strong>CONTAGIOUS</strong> is an Android phone application that pulls newly published infectious diseases research from 16 leading medical and microbiology journals — complete with journal logos, first author, full-text links, descending sort by Publish Date or Impact Factor, custom category &amp; journal filters, retention limits, and one-tap article removal.
+        </p>
+        <div class="cta-row" id="download">
+          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.0.0)</a>
+          <a class="btn btn-secondary" href="#live-feed">Try Live Interactive Feed</a>
+          <a class="btn btn-gold" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">🍵 Buy Me a Tea</a>
+        </div>
+        <p class="apk-meta">
+          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">6f52cb48910488dfce0bb40fd15cfca1662896c307389e886448c6f9ace10a34</code>
+        </p>
+      </div>
+      <div class="hero-visual">
+        <img class="hero-banner" src="assets/contagious-banner.png" alt="CONTAGIOUS hero banner showing cartoon Most Wanted bacterium on a science magazine cover">
+        <div class="logo-float">
+          <img src="assets/contagious-logo.png" alt="CONTAGIOUS circular app icon">
+          <div>
+            <strong>Circular "Most Wanted" Outlaw Microbe Icon</strong>
+            <span>Full-bleed circular adaptive Android launcher icon featuring our cheeky bandit bacterium on a special-edition journal cover.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <div>
+          <h2>Built for Clinicians, Microbiologists &amp; ID Researchers</h2>
+          <p>Zero logins, zero ads, and direct open scientific metadata powered by Europe PMC.</p>
+        </div>
+      </div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3>Leading ID Journals + Logos</h3>
+          <p>Curated coverage of 16 top journals including <em>The Lancet</em>, <em>NEJM</em>, <em>JAMA</em>, <em>Nature Medicine</em>, <em>The Lancet Infectious Diseases</em>, <em>CID</em>, <em>EID</em>, <em>Cell Host &amp; Microbe</em>, <em>Nature Microbiology</em>, <em>PLOS Pathogens</em>, and more — each with a bespoke masthead logo.</p>
+        </div>
+        <div class="feature-card">
+          <h3>Descending Date &amp; Impact Factor Sort</h3>
+          <p>Switch instantly between <strong>Publish Date ↓</strong> (newest publications first) and <strong>Impact Factor ↓</strong> (highest-impact journals first).</p>
+        </div>
+        <div class="feature-card">
+          <h3>Rich Configuration Panel</h3>
+          <p>Multi-select infectious diseases categories (Virology, AMR, Vaccines, Bacterial/Sepsis, HIV &amp; STIs, TB, Tropical, Mycology, Outbreaks, Diagnostics), multi-select specific journals, and set the maximum number of days to retain feed entries.</p>
+        </div>
+        <div class="feature-card">
+          <h3>One-Tap Full Text &amp; Remove</h3>
+          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, and a persistent <strong>Remove</strong> button (with Undo &amp; Restore).</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="live-feed">
+      <div class="section-head">
+        <div>
+          <h2>Live Interactive Feed Preview</h2>
+          <p>Fetches real recent infectious diseases articles directly from Europe PMC in your browser — try sorting, configuring journals/categories, or removing articles.</p>
+        </div>
+      </div>
+
+      <div class="preview-shell">
+        <div class="toolbar">
+          <div class="sort-group" role="group" aria-label="Sort articles">
+            <button type="button" class="chip-btn" id="sort-date" aria-pressed="true">↓ Publish Date</button>
+            <button type="button" class="chip-btn" id="sort-if" aria-pressed="false">↓ Impact Factor</button>
+          </div>
+          <div class="toolbar-right">
+            <input type="search" id="search-input" class="search-input" placeholder="Filter title, author, journal…" aria-label="Filter articles">
+            <button type="button" class="chip-btn" id="open-config">⚙ Configure Feed</button>
+            <button type="button" class="chip-btn" id="refresh-btn">↻ Refresh</button>
+          </div>
+        </div>
+
+        <div class="status-bar">
+          <span id="filter-summary">16 journals · 10 categories · ≤30 days</span>
+          <span id="feed-status">Loading live publications…</span>
+        </div>
+
+        <div class="feed-grid" id="feed-grid" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="support">
+      <div class="tea-card">
+        <div>
+          <h2>🍵 Buy Me a Tea</h2>
+          <p>CONTAGIOUS is 100% free with zero ads, zero tracking, and zero locked features. If it helps you stay on top of infectious diseases literature, you can optionally support development with a cup of tea!</p>
+        </div>
+        <a class="btn btn-gold" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">Buy Me a Tea →</a>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>CONTAGIOUS · Open-source Android app by <a href="https://github.com/idan-fun" target="_blank" rel="noopener">idan-fun</a></span>
+      <span>
+        <a href="https://github.com/idan-fun/CONTAGIOUS" target="_blank" rel="noopener">Repository</a> ·
+        <a href="privacy-policy.html">Privacy Policy</a> ·
+        <a href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">Buy Me a Tea</a>
+      </span>
+    </footer>
+  </main>
+
+  <dialog id="config-dialog" closedby="any" aria-labelledby="config-dialog-title">
+    <div class="dialog-header">
+      <h1 id="config-dialog-title">Feed Configuration</h1>
+      <button type="button" class="chip-btn" id="close-config-top" aria-label="Close configuration">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="config-group">
+        <h2>Maximum Days to Keep Entry in Feed</h2>
+        <p>Hide and exclude entries older than the selected number of days.</p>
+        <div class="days-row">
+          <input type="range" id="max-days-range" min="1" max="365" value="30" aria-label="Maximum days to keep articles">
+          <span class="days-badge" id="max-days-label">30 days</span>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <h2>
+          <span>Infectious Diseases Categories</span>
+          <span class="mini-actions">
+            <button type="button" class="link-btn" id="cat-all">Select All</button>
+            <button type="button" class="link-btn" id="cat-clear">Clear</button>
+          </span>
+        </h2>
+        <p>Choose one or more infectious diseases areas (leave empty to include all).</p>
+        <div class="choice-grid" id="category-choices"></div>
+      </div>
+
+      <div class="config-group">
+        <h2>
+          <span>Leading Journals (with Logos &amp; Impact Factors)</span>
+          <span class="mini-actions">
+            <button type="button" class="link-btn" id="j-all">Select All</button>
+            <button type="button" class="link-btn" id="j-top">IF ≥ 15</button>
+            <button type="button" class="link-btn" id="j-clear">Clear</button>
+          </span>
+        </h2>
+        <p>Select specific journals to include in your feed.</p>
+        <div class="choice-grid" id="journal-choices"></div>
+      </div>
+
+      <div class="config-group">
+        <h2>Removed Articles</h2>
+        <p id="removed-count-text">0 articles removed.</p>
+        <button type="button" class="chip-btn" id="restore-removed-btn">Restore All Removed Articles</button>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-primary" id="apply-config" autofocus>Apply &amp; Refresh Feed</button>
+    </div>
+  </dialog>
+
+  <script>
+    const CATEGORIES = [
+      { id: "virology", name: "Virology & Emerging Viruses", shortName: "Virology", kw: ["virus", "viral", "influenza", "sars-cov", "covid", "rsv", "dengue", "mpox", "ebola", "measles", "arbovirus", "hepatitis"] },
+      { id: "amr", name: "Antimicrobial Resistance (AMR)", shortName: "AMR", kw: ["antimicrobial resistance", "antibiotic resistance", "drug-resistant", "multidrug-resistant", "carbapenem", "mrsa", "esbl", "stewardship", "panresistant"] },
+      { id: "vaccines", name: "Vaccines & Immunology", shortName: "Vaccines", kw: ["vaccine", "vaccination", "immunization", "immunogenicity", "neutralizing", "mrna", "booster"] },
+      { id: "bacterial", name: "Bacterial Infections & Sepsis", shortName: "Bacterial", kw: ["bacteria", "bacterial", "sepsis", "bacteremia", "staphylococcus", "streptococcus", "pseudomonas", "klebsiella", "pneumonia", "meningitis", "orientia"] },
+      { id: "hiv_sti", name: "HIV & STIs", shortName: "HIV & STIs", kw: ["hiv", "antiretroviral", "prep", "syphilis", "gonorrhea", "chlamydia", "sexually transmitted"] },
+      { id: "tb", name: "Tuberculosis & Mycobacteria", shortName: "Tuberculosis", kw: ["tuberculosis", "mycobacterium", "rifampicin", "bedaquiline", "isoniazid"] },
+      { id: "parasitology", name: "Parasitology & Tropical Medicine", shortName: "Tropical", kw: ["malaria", "plasmodium", "parasit", "leishmania", "chagas", "helminth", "vector-borne"] },
+      { id: "mycology", name: "Mycology & Fungal Infections", shortName: "Mycology", kw: ["fungal", "candida", "aspergillus", "cryptococcus", "antifungal", "echinocandin"] },
+      { id: "epidemiology", name: "Epidemiology & Outbreaks", shortName: "Outbreaks", kw: ["outbreak", "epidemic", "pandemic", "surveillance", "transmission", "wastewater", "zoonotic"] },
+      { id: "diagnostics", name: "Diagnostics & Therapeutics", shortName: "Therapeutics", kw: ["diagnostic", "metagenom", "pcr", "antiviral", "monoclonal", "phage", "clinical trial", "regimen"] }
+    ];
+
+    const JOURNALS = [
+      { id: "lancet", name: "The Lancet", code: "LANCET", sub: "ELSEVIER", issn: "0140-6736", eissn: "1474-547X", impactFactor: 98.4, general: true, oa: false, bg: "#00539B", accent: "#E35205" },
+      { id: "nejm", name: "New England Journal of Medicine", code: "NEJM", sub: "MMS", issn: "0028-4793", eissn: "1533-4406", impactFactor: 96.2, general: true, oa: false, bg: "#8C1D40", accent: "#F3D03E" },
+      { id: "jama", name: "JAMA", code: "JAMA", sub: "AMA", issn: "0098-7484", eissn: "1538-3598", impactFactor: 63.1, general: true, oa: false, bg: "#1D2951", accent: "#C8102E" },
+      { id: "nat_med", name: "Nature Medicine", code: "NatMed", sub: "NATURE", issn: "1078-8956", eissn: "1546-170X", impactFactor: 58.7, general: true, oa: false, bg: "#1A1F2E", accent: "#E11D48" },
+      { id: "lancet_id", name: "The Lancet Infectious Diseases", code: "TLID", sub: "LANCET ID", issn: "1473-3099", eissn: "1474-4457", impactFactor: 36.4, general: false, oa: false, bg: "#7A1C1C", accent: "#F59E0B" },
+      { id: "lancet_microbe", name: "The Lancet Microbe", code: "TLM", sub: "MICROBE", issn: "2666-5247", eissn: "2666-5247", impactFactor: 20.9, general: false, oa: true, bg: "#065F46", accent: "#34D399" },
+      { id: "cell_host_microbe", name: "Cell Host & Microbe", code: "CH&M", sub: "CELL", issn: "1931-3128", eissn: "1934-6069", impactFactor: 20.6, general: false, oa: false, bg: "#005A8D", accent: "#38BDF8" },
+      { id: "nat_micro", name: "Nature Microbiology", code: "NatMic", sub: "NATURE", issn: "2058-5276", eissn: "2058-5276", impactFactor: 20.5, general: false, oa: false, bg: "#1E3A5F", accent: "#2DD4BF" },
+      { id: "cmr", name: "Clinical Microbiology Reviews", code: "CMR", sub: "ASM", issn: "0893-8512", eissn: "1098-6618", impactFactor: 19.0, general: false, oa: false, bg: "#4C1D95", accent: "#A78BFA" },
+      { id: "cmi", name: "Clinical Microbiology and Infection", code: "CMI", sub: "ESCMID", issn: "1198-743X", eissn: "1469-0691", impactFactor: 10.9, general: false, oa: false, bg: "#0F766E", accent: "#5EEAD4" },
+      { id: "eurosurveillance", name: "Eurosurveillance", code: "EuroS", sub: "ECDC", issn: "1025-496X", eissn: "1560-7917", impactFactor: 9.9, general: false, oa: true, bg: "#003399", accent: "#FFCC00" },
+      { id: "cid", name: "Clinical Infectious Diseases", code: "CID", sub: "IDSA", issn: "1058-4838", eissn: "1537-6591", impactFactor: 8.2, general: false, oa: false, bg: "#002147", accent: "#60A5FA" },
+      { id: "eid", name: "Emerging Infectious Diseases", code: "EID", sub: "CDC", issn: "1080-6040", eissn: "1080-6059", impactFactor: 7.2, general: false, oa: true, bg: "#0B4F6C", accent: "#22C55E" },
+      { id: "plos_pathogens", name: "PLOS Pathogens", code: "PLOS", sub: "PATHOGENS", issn: "1553-7366", eissn: "1553-7374", impactFactor: 5.5, general: false, oa: true, bg: "#5B21B6", accent: "#F472B6" },
+      { id: "mbio", name: "mBio", code: "mBio", sub: "ASM OPEN", issn: "2150-7511", eissn: "2150-7511", impactFactor: 5.1, general: false, oa: true, bg: "#9A3412", accent: "#FB923C" },
+      { id: "jid", name: "The Journal of Infectious Diseases", code: "JID", sub: "IDSA", issn: "0022-1899", eissn: "1537-6613", impactFactor: 5.0, general: false, oa: false, bg: "#1E40AF", accent: "#93C5FD" }
+    ];
+
+    const state = {
+      sort: "date",
+      maxDays: 30,
+      selectedCategories: new Set(CATEGORIES.map(c => c.id)),
+      selectedJournals: new Set(JOURNALS.map(j => j.id)),
+      removedIds: new Set(JSON.parse(localStorage.getItem("contagious_removed") || "[]")),
+      search: "",
+      articles: []
+    };
+
+    const journalById = Object.fromEntries(JOURNALS.map(j => [j.id, j]));
+    const journalByIssn = {};
+    JOURNALS.forEach(j => {
+      journalByIssn[j.issn.toUpperCase()] = j;
+      journalByIssn[j.eissn.toUpperCase()] = j;
+    });
+
+    function stripHtml(str) {
+      return (str || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    function classify(title, desc) {
+      const hay = `${title} ${desc}`.toLowerCase();
+      const hits = CATEGORIES.filter(c => c.kw.some(k => hay.includes(k))).map(c => c.id);
+      return hits.length ? hits : ["epidemiology"];
+    }
+
+    function matchJournal(item) {
+      const j = item.journalInfo?.journal || {};
+      const raw = `${j.issn || ""} ${j.essn || ""} ${item.journalIssn || ""}`.toUpperCase();
+      for (const tok of raw.split(/[\s,;]+/)) {
+        if (tok && journalByIssn[tok]) return journalByIssn[tok];
+      }
+      return null;
+    }
+
+    function isoDaysAgo(n) {
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function fallbackSamples() {
+      return [
+        { id: "s1", title: "Global Genomic Surveillance of Carbapenem-Resistant Klebsiella pneumoniae Lineages", description: "Multicenter genomic sequencing characterizes rapid clonal expansion of carbapenemase-producing K. pneumoniae clusters and evaluates molecular infection-control interventions.", fullTextUrl: "https://www.thelancet.com/journals/laninf/home", firstAuthor: "Elena Vance-Morales", journalId: "lancet_id", date: isoDaysAgo(1), categories: ["amr", "bacterial", "epidemiology"], oa: false },
+        { id: "s2", title: "Phase 3 Randomized Trial of Next-Generation Quadrivalent mRNA Influenza Vaccine in Older Adults", description: "Double-blind randomized trial demonstrates superior neutralizing titers and reduced hospitalization against drifted influenza A/H3N2 strains.", fullTextUrl: "https://www.nejm.org/infectious-disease", firstAuthor: "Marcus H. Lindholm", journalId: "nejm", date: isoDaysAgo(2), categories: ["vaccines", "virology"], oa: false },
+        { id: "s3", title: "Echinocandin-Resistant and Panresistant Candida auris Infections in Acute-Care Facilities", description: "Laboratory surveillance identifies emerging FKS1 resistance mutations and validates hospital environmental decontamination protocols.", fullTextUrl: "https://wwwnc.cdc.gov/eid/", firstAuthor: "Anna D. Baker", journalId: "eid", date: isoDaysAgo(4), categories: ["mycology", "amr", "epidemiology"], oa: true },
+        { id: "s4", title: "Twice-Yearly Lenacapavir Pre-Exposure Prophylaxis Across High-Incidence HIV Cohorts", description: "Extended efficacy follow-up confirms durable viral prevention and high persistence compared with daily oral regimens.", fullTextUrl: "https://www.thelancet.com/", firstAuthor: "Thandiwe M. Dlamini", journalId: "lancet", date: isoDaysAgo(6), categories: ["hiv_sti", "diagnostics"], oa: false }
+      ];
+    }
+
+    async function fetchLiveArticles() {
+      const statusEl = document.getElementById("feed-status");
+      statusEl.textContent = "Fetching live studies from Europe PMC…";
+      const to = isoDaysAgo(0);
+      const from = isoDaysAgo(state.maxDays);
+
+      const selected = JOURNALS.filter(j => state.selectedJournals.size === 0 || state.selectedJournals.has(j.id));
+      const dedicated = selected.filter(j => !j.general);
+      const general = selected.filter(j => j.general);
+
+      const queries = [];
+      if (dedicated.length) {
+        const issns = [...new Set(dedicated.flatMap(j => [j.issn, j.eissn]))].map(i => `ISSN:"${i}"`).join(" OR ");
+        queries.push(`(${issns}) AND FIRST_PDATE:[${from} TO ${to}] AND HAS_ABSTRACT:y`);
+      }
+      if (general.length) {
+        const issns = [...new Set(general.flatMap(j => [j.issn, j.eissn]))].map(i => `ISSN:"${i}"`).join(" OR ");
+        queries.push(`(${issns}) AND (infection OR infectious OR virus OR bacteria OR vaccine OR antimicrobial OR sepsis OR outbreak OR tuberculosis OR malaria OR HIV) AND FIRST_PDATE:[${from} TO ${to}] AND HAS_ABSTRACT:y`);
+      }
+
+      try {
+        const responses = await Promise.all(queries.map(q => {
+          const url = new URL("https://www.ebi.ac.uk/europepmc/webservices/rest/search");
+          url.searchParams.set("query", q);
+          url.searchParams.set("resultType", "core");
+          url.searchParams.set("pageSize", "35");
+          url.searchParams.set("format", "json");
+          url.searchParams.set("sort", "P_PDATE_D desc");
+          return fetch(url.toString()).then(r => r.json());
+        }));
+
+        const mapped = [];
+        const seen = new Set();
+        for (const data of responses) {
+          for (const item of (data.resultList?.result || [])) {
+            const j = matchJournal(item);
+            if (!j) continue;
+            const id = (item.doi || item.pmid || item.id || "").toLowerCase();
+            if (!id || seen.has(id)) continue;
+            seen.add(id);
+
+            const title = stripHtml(item.title).replace(/\.$/, "");
+            const desc = stripHtml(item.abstractText) || `Published in ${j.name}. Open Full Text to read the article.`;
+            const firstA = item.authorList?.author?.[0];
+            const firstAuthor = firstA
+              ? ([firstA.firstName, firstA.lastName].filter(Boolean).join(" ") || firstA.fullName || "Research Group")
+              : ((item.authorString || "").split(",")[0] || "Research Group");
+            const urls = item.fullTextUrlList?.fullTextUrl || [];
+            const oaUrl = urls.find(u => u.availabilityCode === "OA" && u.url)?.url;
+            const fullTextUrl = oaUrl || (item.doi ? `https://doi.org/${item.doi}` : urls[0]?.url || `https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`);
+            mapped.push({
+              id,
+              title,
+              description: desc,
+              fullTextUrl,
+              firstAuthor,
+              journalId: j.id,
+              date: item.firstPublicationDate || `${item.pubYear || new Date().getFullYear()}-01-01`,
+              categories: classify(title, desc),
+              oa: item.isOpenAccess === "Y" || j.oa
+            });
+          }
+        }
+        state.articles = mapped.length ? mapped : fallbackSamples();
+        statusEl.textContent = mapped.length ? `Live from Europe PMC · ${mapped.length} fetched` : "Showing curated sample studies";
+      } catch {
+        state.articles = fallbackSamples();
+        statusEl.textContent = "Offline sample preview (live fetch unavailable)";
+      }
+      renderFeed();
+    }
+
+    function renderFeed() {
+      const grid = document.getElementById("feed-grid");
+      const summary = document.getElementById("filter-summary");
+      const jCount = state.selectedJournals.size || JOURNALS.length;
+      const cCount = state.selectedCategories.size || CATEGORIES.length;
+      summary.textContent = `${jCount} journals · ${cCount} categories · ≤${state.maxDays} days`;
+
+      const oldest = isoDaysAgo(state.maxDays);
+      const q = state.search.trim().toLowerCase();
+
+      const visible = state.articles
+        .filter(a => !state.removedIds.has(a.id))
+        .filter(a => state.selectedJournals.size === 0 || state.selectedJournals.has(a.journalId))
+        .filter(a => state.selectedCategories.size === 0 || a.categories.some(c => state.selectedCategories.has(c)))
+        .filter(a => a.date >= oldest)
+        .filter(a => {
+          if (!q) return true;
+          const j = journalById[a.journalId];
+          return a.title.toLowerCase().includes(q) ||
+            a.description.toLowerCase().includes(q) ||
+            a.firstAuthor.toLowerCase().includes(q) ||
+            (j && j.name.toLowerCase().includes(q));
+        })
+        .sort((a, b) => {
+          const ja = journalById[a.journalId]?.impactFactor || 0;
+          const jb = journalById[b.journalId]?.impactFactor || 0;
+          if (state.sort === "if") {
+            return (jb - ja) || b.date.localeCompare(a.date);
+          }
+          return b.date.localeCompare(a.date) || (jb - ja);
+        });
+
+      grid.replaceChildren();
+      if (!visible.length) {
+        const empty = document.createElement("p");
+        empty.style.color = "var(--muted)";
+        empty.textContent = "No matching articles for the current filters. Open Configure Feed to widen days or restore removed items.";
+        grid.appendChild(empty);
+        return;
+      }
+
+      for (const a of visible) {
+        const j = journalById[a.journalId];
+        const card = document.createElement("article");
+        card.className = "article-card";
+
+        const header = document.createElement("header");
+        const badge = document.createElement("div");
+        badge.className = "journal-badge";
+        badge.style.background = j.bg;
+        badge.style.setProperty("--j-accent", j.accent);
+        const bCode = document.createElement("strong");
+        bCode.textContent = j.code;
+        const bSub = document.createElement("span");
+        bSub.textContent = j.sub;
+        badge.append(bCode, bSub);
+
+        const jMeta = document.createElement("div");
+        jMeta.className = "journal-meta";
+        const jName = document.createElement("div");
+        jName.className = "journal-name";
+        jName.textContent = j.name;
+
+        const pills = document.createElement("div");
+        pills.className = "meta-pills";
+        const ifPill = document.createElement("span");
+        ifPill.className = "if-pill";
+        ifPill.textContent = `IF ${j.impactFactor.toFixed(1)}`;
+        pills.appendChild(ifPill);
+        if (a.oa) {
+          const oa = document.createElement("span");
+          oa.className = "oa-pill";
+          oa.textContent = "OA";
+          pills.appendChild(oa);
+        }
+        const dateEl = document.createElement("span");
+        dateEl.className = "date-meta";
+        dateEl.textContent = a.date;
+        pills.appendChild(dateEl);
+
+        jMeta.append(jName, pills);
+        header.append(badge, jMeta);
+
+        const h3 = document.createElement("h3");
+        h3.textContent = a.title;
+
+        const author = document.createElement("span");
+        author.className = "author-pill";
+        author.textContent = `First author: ${a.firstAuthor}`;
+
+        const desc = document.createElement("p");
+        desc.className = "article-desc";
+        desc.textContent = a.description;
+
+        const tags = document.createElement("div");
+        tags.className = "cat-tags";
+        a.categories.slice(0, 3).forEach(cid => {
+          const cObj = CATEGORIES.find(c => c.id === cid);
+          const t = document.createElement("span");
+          t.className = "cat-tag";
+          t.textContent = cObj ? cObj.shortName : cid;
+          tags.appendChild(t);
+        });
+
+        const footer = document.createElement("footer");
+        const link = document.createElement("a");
+        link.className = "btn-fulltext";
+        link.href = a.fullTextUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Full Text ↗";
+        const sr = document.createElement("span");
+        sr.className = "sr-only";
+        sr.textContent = `: ${a.title}`;
+        link.appendChild(sr);
+
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "btn-remove";
+        rmBtn.textContent = "Remove";
+        rmBtn.addEventListener("click", () => {
+          state.removedIds.add(a.id);
+          localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
+          renderFeed();
+          updateRemovedText();
+        });
+
+        footer.append(link, rmBtn);
+        card.append(header, h3, author, desc, tags, footer);
+        grid.appendChild(card);
+      }
+    }
+
+    function updateRemovedText() {
+      document.getElementById("removed-count-text").textContent = `${state.removedIds.size} article(s) removed.`;
+    }
+
+    function populateConfigDialog() {
+      const catBox = document.getElementById("category-choices");
+      catBox.replaceChildren();
+      CATEGORIES.forEach(c => {
+        const label = document.createElement("label");
+        label.className = "choice-card";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = state.selectedCategories.has(c.id);
+        input.addEventListener("change", () => {
+          if (input.checked) state.selectedCategories.add(c.id);
+          else state.selectedCategories.delete(c.id);
+        });
+        const span = document.createElement("span");
+        span.textContent = c.name;
+        label.append(input, span);
+        catBox.appendChild(label);
+      });
+
+      const jBox = document.getElementById("journal-choices");
+      jBox.replaceChildren();
+      JOURNALS.forEach(j => {
+        const label = document.createElement("label");
+        label.className = "choice-card";
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = state.selectedJournals.has(j.id);
+        input.addEventListener("change", () => {
+          if (input.checked) state.selectedJournals.add(j.id);
+          else state.selectedJournals.delete(j.id);
+        });
+        const badge = document.createElement("span");
+        badge.className = "journal-badge";
+        badge.style.width = "34px";
+        badge.style.height = "34px";
+        badge.style.background = j.bg;
+        badge.style.setProperty("--j-accent", j.accent);
+        const bc = document.createElement("strong");
+        bc.style.fontSize = "0.58rem";
+        bc.textContent = j.code;
+        badge.appendChild(bc);
+
+        const text = document.createElement("span");
+        text.textContent = `${j.name} (IF ${j.impactFactor.toFixed(1)})`;
+        label.append(input, badge, text);
+        jBox.appendChild(label);
+      });
+
+      const range = document.getElementById("max-days-range");
+      range.value = state.maxDays;
+      document.getElementById("max-days-label").textContent = `${state.maxDays} days`;
+      updateRemovedText();
+    }
+
+    const dialog = document.getElementById("config-dialog");
+    // Light-dismiss fallback for browsers without native closedby support
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      const outside = (e, d) => {
+        const r = d.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      dialog.addEventListener("pointerdown", e => { pressedOutside = outside(e, dialog); });
+      dialog.addEventListener("pointerup", e => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+    }
+
+    document.getElementById("open-config").addEventListener("click", () => {
+      populateConfigDialog();
+      dialog.showModal();
+    });
+    document.getElementById("close-config-top").addEventListener("click", () => dialog.close());
+    document.getElementById("apply-config").addEventListener("click", () => {
+      dialog.close();
+      fetchLiveArticles();
+    });
+
+    document.getElementById("max-days-range").addEventListener("input", e => {
+      state.maxDays = Number(e.target.value);
+      document.getElementById("max-days-label").textContent = `${state.maxDays} ${state.maxDays === 1 ? "day" : "days"}`;
+    });
+
+    document.getElementById("cat-all").addEventListener("click", () => {
+      state.selectedCategories = new Set(CATEGORIES.map(c => c.id));
+      populateConfigDialog();
+    });
+    document.getElementById("cat-clear").addEventListener("click", () => {
+      state.selectedCategories = new Set();
+      populateConfigDialog();
+    });
+    document.getElementById("j-all").addEventListener("click", () => {
+      state.selectedJournals = new Set(JOURNALS.map(j => j.id));
+      populateConfigDialog();
+    });
+    document.getElementById("j-top").addEventListener("click", () => {
+      state.selectedJournals = new Set(JOURNALS.filter(j => j.impactFactor >= 15).map(j => j.id));
+      populateConfigDialog();
+    });
+    document.getElementById("j-clear").addEventListener("click", () => {
+      state.selectedJournals = new Set();
+      populateConfigDialog();
+    });
+    document.getElementById("restore-removed-btn").addEventListener("click", () => {
+      state.removedIds.clear();
+      localStorage.setItem("contagious_removed", "[]");
+      updateRemovedText();
+      renderFeed();
+    });
+
+    const sortDateBtn = document.getElementById("sort-date");
+    const sortIfBtn = document.getElementById("sort-if");
+    sortDateBtn.addEventListener("click", () => {
+      state.sort = "date";
+      sortDateBtn.setAttribute("aria-pressed", "true");
+      sortIfBtn.setAttribute("aria-pressed", "false");
+      renderFeed();
+    });
+    sortIfBtn.addEventListener("click", () => {
+      state.sort = "if";
+      sortIfBtn.setAttribute("aria-pressed", "true");
+      sortDateBtn.setAttribute("aria-pressed", "false");
+      renderFeed();
+    });
+
+    document.getElementById("search-input").addEventListener("input", e => {
+      state.search = e.target.value;
+      renderFeed();
+    });
+    document.getElementById("refresh-btn").addEventListener("click", fetchLiveArticles);
+
+    fetchLiveArticles();
+  </script>
+</body>
+</html>

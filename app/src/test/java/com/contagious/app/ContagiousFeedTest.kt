@@ -1,0 +1,207 @@
+package com.contagious.app
+
+import com.contagious.app.data.EuropePmcClient
+import com.contagious.app.model.Article
+import com.contagious.app.model.ContagiousCatalog
+import com.contagious.app.model.FeedConfig
+import com.contagious.app.model.FeedEngine
+import com.contagious.app.model.SortOption
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class ContagiousFeedTest {
+
+    private val today = LocalDate.of(2026, 12, 26)
+
+    private val sampleArticles = listOf(
+        Article(
+            id = "a1",
+            title = "Carbapenem-Resistant Klebsiella Surveillance",
+            description = "Study on antimicrobial resistance and carbapenemase outbreaks.",
+            fullTextUrl = "https://doi.org/10.1016/test1",
+            firstAuthor = "Elena Vance",
+            journalId = "lancet_id",
+            journalName = "The Lancet Infectious Diseases",
+            impactFactor = 36.4,
+            publishedDateIso = "2026-12-20",
+            categoryIds = listOf("amr", "bacterial")
+        ),
+        Article(
+            id = "a2",
+            title = "mRNA Influenza Vaccine Trial",
+            description = "Phase 3 randomized vaccine immunogenicity trial.",
+            fullTextUrl = "https://doi.org/10.1056/test2",
+            firstAuthor = "Marcus Lindholm",
+            journalId = "nejm",
+            journalName = "New England Journal of Medicine",
+            impactFactor = 96.2,
+            publishedDateIso = "2026-12-10",
+            categoryIds = listOf("vaccines", "virology")
+        ),
+        Article(
+            id = "a3",
+            title = "Panresistant Candida auris Outbreak",
+            description = "Fungal outbreak investigation in acute-care hospitals.",
+            fullTextUrl = "https://doi.org/10.3201/test3",
+            firstAuthor = "Anna Baker",
+            journalId = "eid",
+            journalName = "Emerging Infectious Diseases",
+            impactFactor = 7.2,
+            publishedDateIso = "2026-12-25",
+            categoryIds = listOf("mycology", "epidemiology")
+        ),
+        Article(
+            id = "a4",
+            title = "Old Tuberculosis Cohort Study",
+            description = "Published over two months ago.",
+            fullTextUrl = "https://doi.org/10.1093/test4",
+            firstAuthor = "Priya Subramanian",
+            journalId = "cid",
+            journalName = "Clinical Infectious Diseases",
+            impactFactor = 8.2,
+            publishedDateIso = "2026-10-01",
+            categoryIds = listOf("tb")
+        )
+    )
+
+    @Test
+    fun `sorts descending by publish date`() {
+        val config = FeedConfig(
+            maxDaysToKeep = 30,
+            sortOption = SortOption.PUBLISH_DATE_DESC
+        )
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a3", "a1", "a2"), result.map { it.id })
+    }
+
+    @Test
+    fun `sorts descending by impact factor`() {
+        val config = FeedConfig(
+            maxDaysToKeep = 30,
+            sortOption = SortOption.IMPACT_FACTOR_DESC
+        )
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a2", "a1", "a3"), result.map { it.id })
+    }
+
+    @Test
+    fun `filters by maximum days to keep`() {
+        val config = FeedConfig(
+            maxDaysToKeep = 7,
+            sortOption = SortOption.PUBLISH_DATE_DESC
+        )
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a3", "a1"), result.map { it.id })
+    }
+
+    @Test
+    fun `filters by multiple selected journals and categories`() {
+        val config = FeedConfig(
+            selectedJournalIds = setOf("lancet_id", "nejm"),
+            selectedCategoryIds = setOf("amr", "vaccines"),
+            maxDaysToKeep = 60,
+            sortOption = SortOption.IMPACT_FACTOR_DESC
+        )
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a2", "a1"), result.map { it.id })
+    }
+
+    @Test
+    fun `excludes removed articles`() {
+        val config = FeedConfig(
+            maxDaysToKeep = 30,
+            removedArticleIds = setOf("a1", "a3")
+        )
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a2"), result.map { it.id })
+    }
+
+    @Test
+    fun `parses Europe PMC core response accurately`() = runTest {
+        val server = MockWebServer()
+        val mockJson = """
+            {
+              "hitCount": 1,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "43167987",
+                    "pmid": "43167987",
+                    "doi": "10.3201/eid3301.261574",
+                    "title": "<i>Avian Influenza</i> A(H7N7) Virus Pneumonia.",
+                    "abstractText": "<h4>Background</h4> A patient developed <i>influenza</i> pneumonia with no secondary transmission.",
+                    "firstPublicationDate": "2026-12-11",
+                    "isOpenAccess": "Y",
+                    "authorList": {
+                      "author": [
+                        { "firstName": "Tsung-Pei", "lastName": "Tsou", "fullName": "Tsou TP" },
+                        { "firstName": "Second", "lastName": "Author", "fullName": "Author S" }
+                      ]
+                    },
+                    "journalInfo": {
+                      "journal": {
+                        "title": "Emerging infectious diseases",
+                        "issn": "1080-6040",
+                        "essn": "1080-6059"
+                      }
+                    },
+                    "fullTextUrlList": {
+                      "fullTextUrl": [
+                        {
+                          "availabilityCode": "OA",
+                          "documentStyle": "html",
+                          "url": "https://europepmc.org/articles/PMC12345"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setBody(mockJson).setResponseCode(200))
+        server.start()
+
+        try {
+            val client = EuropePmcClient(baseUrl = server.url("/search").toString())
+            val config = FeedConfig(
+                selectedJournalIds = setOf("eid"),
+                selectedCategoryIds = ContagiousCatalog.defaultCategoryIds,
+                maxDaysToKeep = 30
+            )
+            val result = client.fetchRecentArticles(config, today = today)
+            assertFalse(result.isOfflineSample)
+            assertEquals(1, result.articles.size)
+
+            val article = result.articles.first()
+            assertEquals("Avian Influenza A(H7N7) Virus Pneumonia", article.title)
+            assertEquals("Tsung-Pei Tsou", article.firstAuthor)
+            assertEquals("eid", article.journalId)
+            assertEquals(7.2, article.impactFactor, 0.01)
+            assertEquals("https://europepmc.org/articles/PMC12345", article.fullTextUrl)
+            assertTrue(article.isOpenAccess)
+            assertFalse(article.description.contains("<i>"))
+            assertTrue("virology" in article.categoryIds)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `matches lowercase eISSN from Europe PMC`() {
+        val matched = ContagiousCatalog.matchJournal(
+            issnRaw = "1474-547x;",
+            eIssnRaw = null,
+            titleRaw = null
+        )
+        assertNotNull(matched)
+        assertEquals("lancet", matched?.id)
+    }
+}
