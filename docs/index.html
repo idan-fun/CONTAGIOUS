@@ -491,6 +491,34 @@
       cursor: pointer;
     }
     .btn-remove:hover { background: rgba(244, 63, 94, 0.25); }
+    .btn-top {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      inline-size: 40px;
+      block-size: 40px;
+      min-inline-size: 40px;
+      padding: 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-top:hover { color: var(--text); border-color: var(--text-2); }
+    .btn-top:focus-visible,
+    .btn-remove:focus-visible,
+    .btn-fulltext:focus-visible {
+      outline: 2px solid #4ade80;
+      outline-offset: 2px;
+    }
+    #live-feed { scroll-margin-top: 80px; }
+    #live-feed-title:focus { outline: none; }
+    #live-feed-title:focus-visible { outline: 2px solid #4ade80; outline-offset: 4px; }
+    @media (prefers-reduced-motion: reduce) {
+      .btn-top { transition: none; }
+    }
     .sr-only {
       position: absolute;
       width: 1px;
@@ -678,12 +706,12 @@
           <strong>CONTAGIOUS</strong> is an Android phone application that pulls newly published infectious diseases research from 16 leading medical and microbiology journals — complete with journal logos, first author, full-text links, descending sort by Publish Date or Impact Factor, custom category &amp; journal filters, retention limits, and one-tap article removal.
         </p>
         <div class="cta-row" id="download">
-          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.0.0)</a>
+          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.0.1)</a>
           <a class="btn btn-secondary" href="#live-feed">Try Live Interactive Feed</a>
           <a class="btn btn-gold" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">🍵 Buy Me a Tea</a>
         </div>
         <p class="apk-meta">
-          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">6f52cb48910488dfce0bb40fd15cfca1662896c307389e886448c6f9ace10a34</code>
+          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">f27575c1a6e91bb486ee4342afb9dc8401435d7fdc53c8520001406d94201eb4</code>
         </p>
       </div>
       <div class="hero-visual">
@@ -719,8 +747,8 @@
           <p>Multi-select infectious diseases categories (Virology, AMR, Vaccines, Bacterial/Sepsis, HIV &amp; STIs, TB, Tropical, Mycology, Outbreaks, Diagnostics), multi-select specific journals, and set the maximum number of days to retain feed entries.</p>
         </div>
         <div class="feature-card">
-          <h3>One-Tap Full Text &amp; Remove</h3>
-          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, and a persistent <strong>Remove</strong> button (with Undo &amp; Restore).</p>
+          <h3>One-Tap Full Text, Remove &amp; Back to Top</h3>
+          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, a persistent <strong>Remove</strong> button (with Undo &amp; Restore), and a compact <strong>Back to Top</strong> button that jumps you to the start of the feed (also triggered by tapping the app header or changing the sort).</p>
         </div>
       </div>
     </section>
@@ -728,7 +756,7 @@
     <section id="live-feed">
       <div class="section-head">
         <div>
-          <h2>Live Interactive Feed Preview</h2>
+          <h2 id="live-feed-title" tabindex="-1">Live Interactive Feed Preview</h2>
           <p>Fetches real recent infectious diseases articles directly from Europe PMC in your browser — try sorting, configuring journals/categories, or removing articles.</p>
         </div>
       </div>
@@ -982,6 +1010,14 @@
       renderFeed();
     }
 
+    function scrollFeedToTop() {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const section = document.getElementById("live-feed");
+      section.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      const heading = document.getElementById("live-feed-title");
+      if (heading) heading.focus({ preventScroll: true });
+    }
+
     function renderFeed() {
       const grid = document.getElementById("feed-grid");
       const summary = document.getElementById("filter-summary");
@@ -1109,7 +1145,15 @@
           updateRemovedText();
         });
 
-        footer.append(link, rmBtn);
+        const topBtn = document.createElement("button");
+        topBtn.type = "button";
+        topBtn.className = "btn-top";
+        topBtn.setAttribute("aria-label", "Return to top of feed");
+        topBtn.title = "Return to top of feed";
+        topBtn.innerHTML = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 13 5-5 5 5"/></svg>';
+        topBtn.addEventListener("click", scrollFeedToTop);
+
+        footer.append(link, rmBtn, topBtn);
         card.append(header, h3, author, desc, tags, footer);
         grid.appendChild(card);
       }

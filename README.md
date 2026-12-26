@@ -11,7 +11,7 @@
 **CONTAGIOUS** is an open-source Android phone application built with **Kotlin** and **Jetpack Compose** that delivers a live feed of recently published scientific articles across infectious diseases specialties from 16 leading medical and microbiology journals.
 
 🌐 **Live Site & Interactive Demo:** https://idan-fun.github.io/CONTAGIOUS/  
-📦 **Android APK Download:** [contagious.apk](https://idan-fun.github.io/CONTAGIOUS/downloads/contagious.apk) (`v1.0.0`, SHA-256: `6f52cb48910488dfce0bb40fd15cfca1662896c307389e886448c6f9ace10a34`)
+📦 **Android APK Download:** [contagious.apk](https://idan-fun.github.io/CONTAGIOUS/downloads/contagious.apk) (`v1.0.1`, SHA-256: `f27575c1a6e91bb486ee4342afb9dc8401435d7fdc53c8520001406d94201eb4`)
 
 ## Key Features
 
@@ -26,6 +26,8 @@
   - **Maximum Days to Keep Entry in Feed** (`1–365` days via slider, fine stepper, or quick presets) to automatically age out older articles.
 - **Per-Article Remove Button**:
   - Every article card includes a **Remove** button with instant **Undo** snackbar and persistent dismissal (plus a **Restore All** option in Configuration).
+- **Back to Top Button**:
+  - Each article card has a compact, accessible **Back to Top** icon button (48dp touch target, disabled when already at the top). Long jumps snap close first, then animate smoothly. Tapping the app header or changing the sort order also returns to the top.
 - **Custom Circular Mascot Logo**:
   - Full-size circular Android launcher icon featuring a funny cartoon bandit bacterium on a **"MOST WANTED"** scientific journal cover.
 - **Buy Me a Tea**:

@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,11 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +62,7 @@ import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
 import com.contagious.app.ui.components.ArticleCard
 import com.contagious.app.ui.theme.ContagiousColors
+import kotlinx.coroutines.launch
 
 @Composable
 fun FeedScreen(
@@ -71,6 +78,30 @@ fun FeedScreen(
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val isScrolledFromTop by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+
+    fun scrollToTop() {
+        coroutineScope.launch {
+            // Best practice for long LazyColumns: jump near top before animating to prevent jank
+            if (listState.firstVisibleItemIndex > 12) {
+                listState.scrollToItem(8)
+            }
+            listState.animateScrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(config.sortOption) {
+        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
     val activeJournalCount = if (config.selectedJournalIds.isEmpty()) {
         ContagiousCatalog.journals.size
     } else {
@@ -100,30 +131,38 @@ fun FeedScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.contagious_logo),
-                        contentDescription = "CONTAGIOUS logo",
+                    Row(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CONTAGIOUS",
-                            color = ContagiousColors.TextPrimary,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = isScrolledFromTop) { scrollToTop() },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.contagious_logo),
+                            contentDescription = "CONTAGIOUS logo",
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
                         )
-                        Text(
-                            text = "Infectious Diseases Research",
-                            color = ContagiousColors.Emerald,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CONTAGIOUS",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = "Infectious Diseases Research",
+                                color = ContagiousColors.Emerald,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     // Buy Me a Tea quick action
@@ -436,18 +475,21 @@ fun FeedScreen(
 
             else -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(
+                    itemsIndexed(
                         items = uiState.visibleArticles,
-                        key = { it.id }
-                    ) { article ->
+                        key = { _, article -> article.id }
+                    ) { index, article ->
                         ArticleCard(
                             article = article,
                             onOpenFullText = onOpenFullText,
                             onRemove = onRemoveArticle,
+                            onScrollToTop = ::scrollToTop,
+                            canScrollToTop = index > 0 || isScrolledFromTop,
                             modifier = Modifier.animateItem()
                         )
                     }

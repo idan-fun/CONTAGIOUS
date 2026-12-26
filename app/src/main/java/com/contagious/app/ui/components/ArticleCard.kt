@@ -22,12 +22,15 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +58,8 @@ fun ArticleCard(
     article: Article,
     onOpenFullText: (Article) -> Unit,
     onRemove: (Article) -> Unit,
+    onScrollToTop: () -> Unit,
+    canScrollToTop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val journal = ContagiousCatalog.journalById(article.journalId)
@@ -271,11 +276,11 @@ fun ArticleCard(
                         containerColor = ContagiousColors.CrimsonSoft.copy(alpha = 0.45f),
                         contentColor = Color(0xFFFDA4AF)
                     ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Remove article",
+                        contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
@@ -283,6 +288,30 @@ fun ArticleCard(
                         text = "Remove",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
+                    )
+                }
+
+                // Compact utility action: Return to top of list (Material 3 40dp visual / 48dp touch target)
+                OutlinedIconButton(
+                    onClick = onScrollToTop,
+                    enabled = canScrollToTop,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (canScrollToTop) ContagiousColors.SurfaceBorder else ContagiousColors.SurfaceBorder.copy(alpha = 0.45f)
+                    ),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(
+                        containerColor = ContagiousColors.SurfaceElevated,
+                        contentColor = ContagiousColors.TextSecondary,
+                        disabledContainerColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.4f),
+                        disabledContentColor = ContagiousColors.TextMuted.copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerticalAlignTop,
+                        contentDescription = "Return to top of feed",
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
