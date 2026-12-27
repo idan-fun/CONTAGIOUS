@@ -184,7 +184,7 @@ private fun LancetEmblem(
             Text(
                 text = eyebrow,
                 color = if (inverted) Color.White.copy(alpha = 0.85f) else primary.copy(alpha = 0.85f),
-                fontSize = (size.value * 0.11f).coerceAtLeast(5.sp).sp,
+                fontSize = (size.value * 0.11f).coerceAtLeast(5f).sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Serif,
                 letterSpacing = 0.5.sp,
@@ -492,7 +492,7 @@ private fun EcdcEuroSurveillanceEmblem(size: Dp, modifier: Modifier = Modifier) 
             Text(
                 text = "ECDC",
                 color = euGold,
-                fontSize = (size.value * 0.11f).coerceAtLeast(5.sp).sp,
+                fontSize = (size.value * 0.11f).coerceAtLeast(5f).sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
@@ -698,7 +698,7 @@ private fun OxfordAcademicEmblem(
             Text(
                 text = subTag,
                 color = accent,
-                fontSize = (size.value * 0.12f).coerceAtLeast(5.sp).sp,
+                fontSize = (size.value * 0.12f).coerceAtLeast(5f).sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
                 maxLines = 1
@@ -745,7 +745,7 @@ private fun LeftStripeEmblem(
             Text(
                 text = subtitle,
                 color = stripe,
-                fontSize = (size.value * 0.12f).coerceAtLeast(5.sp).sp,
+                fontSize = (size.value * 0.12f).coerceAtLeast(5f).sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
