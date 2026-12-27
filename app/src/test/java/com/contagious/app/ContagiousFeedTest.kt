@@ -1,5 +1,6 @@
 package com.contagious.app
 
+import com.contagious.app.data.AuthorMetricsClient
 import com.contagious.app.data.EuropePmcClient
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
@@ -317,5 +318,72 @@ class ContagiousFeedTest {
         assertTrue(
             FeedEngine.processFeed(sampleArticles, permanentlyRemovedConfig, today = today).isEmpty()
         )
+    }
+
+    @Test
+    fun `sorts descending by first author h-index with unknown values last`() {
+        val articlesWithHIndex = listOf(
+            sampleArticles[0].copy(firstAuthorHIndex = 18),
+            sampleArticles[1].copy(firstAuthorHIndex = null),
+            sampleArticles[2].copy(firstAuthorHIndex = 54)
+        )
+        val config = FeedConfig(
+            maxDaysToKeep = 30,
+            sortOption = SortOption.H_INDEX_DESC
+        )
+        val result = FeedEngine.processFeed(articlesWithHIndex, config, today = today)
+        assertEquals(listOf("a3", "a1", "a2"), result.map { it.id })
+    }
+
+    @Test
+    fun `resolves direct researcher profile URL or falls back to search URL`() {
+        val withProfile = sampleArticles[0].copy(
+            firstAuthorProfileUrl = "https://www.semanticscholar.org/author/12345"
+        )
+        assertEquals(
+            "https://www.semanticscholar.org/author/12345",
+            FeedEngine.resolveAuthorProfileUrl(withProfile)
+        )
+        assertEquals(
+            "https://www.semanticscholar.org/search?q=Elena+Vance",
+            FeedEngine.resolveAuthorProfileUrl(sampleArticles[0])
+        )
+    }
+
+    @Test
+    fun `enriches first author profile URL and h-index via Semantic Scholar batch API`() = runTest {
+        val server = MockWebServer()
+        val mockBatchJson = """
+            [
+              {
+                "paperId": "p1",
+                "authors": [
+                  {
+                    "authorId": "1741101",
+                    "name": "Elena Vance",
+                    "url": "https://www.semanticscholar.org/author/1741101",
+                    "hIndex": 42
+                  }
+                ]
+              },
+              null
+            ]
+        """.trimIndent()
+        server.enqueue(MockResponse().setBody(mockBatchJson).setResponseCode(200))
+        server.start()
+
+        try {
+            val client = AuthorMetricsClient(batchUrl = server.url("/paper/batch").toString())
+            val input = listOf(
+                sampleArticles[0].copy(doi = "10.1016/test1"),
+                sampleArticles[1].copy(pmid = "99999999")
+            )
+            val enriched = client.enrichFirstAuthors(input)
+            assertEquals("https://www.semanticscholar.org/author/1741101", enriched[0].firstAuthorProfileUrl)
+            assertEquals(42, enriched[0].firstAuthorHIndex)
+            assertNull(enriched[1].firstAuthorHIndex)
+        } finally {
+            server.shutdown()
+        }
     }
 }

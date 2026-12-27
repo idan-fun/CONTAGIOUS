@@ -8,7 +8,8 @@ const val BUY_ME_A_TEA_URL = "https://paypal.me/IdanDrinksTea"
 
 enum class SortOption(val label: String) {
     PUBLISH_DATE_DESC("Publish Date ↓"),
-    IMPACT_FACTOR_DESC("Impact Factor ↓")
+    IMPACT_FACTOR_DESC("Impact Factor ↓"),
+    H_INDEX_DESC("h-index ↓")
 }
 
 data class DiseaseCategory(
@@ -50,7 +51,9 @@ data class Article(
     val categoryIds: List<String>,
     val doi: String? = null,
     val pmid: String? = null,
-    val isOpenAccess: Boolean = false
+    val isOpenAccess: Boolean = false,
+    val firstAuthorProfileUrl: String? = null,
+    val firstAuthorHIndex: Int? = null
 ) {
     fun publishedLocalDate(): LocalDate? = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull()
 }
@@ -663,7 +666,23 @@ object FeedEngine {
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
+            SortOption.H_INDEX_DESC -> filtered.sortedWith(
+                compareByDescending<Article> { it.firstAuthorHIndex ?: -1 }
+                    .thenByDescending { it.impactFactor }
+                    .thenByDescending { it.publishedDateIso }
+                    .thenBy { it.title }
+            )
         }
+    }
+
+    /**
+     * Returns the direct public researcher profile URL for [article]'s first author when known
+     * (Semantic Scholar or ORCID), or falls back to a Semantic Scholar researcher search link.
+     */
+    fun resolveAuthorProfileUrl(article: Article): String {
+        article.firstAuthorProfileUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val encoded = java.net.URLEncoder.encode(article.firstAuthor.trim(), "UTF-8")
+        return "https://www.semanticscholar.org/search?q=$encoded"
     }
 
     /**

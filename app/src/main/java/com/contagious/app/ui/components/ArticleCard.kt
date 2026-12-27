@@ -49,6 +49,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,7 @@ fun ArticleCard(
     onScrollToTop: () -> Unit,
     onSave: ((Article) -> Unit)? = null,
     onReturnToFeed: ((Article) -> Unit)? = null,
+    onOpenAuthorProfile: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
     modifier: Modifier = Modifier
@@ -172,29 +174,81 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // First Author
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(ContagiousColors.SurfaceElevated)
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            // First Author (linked to public researcher profile) + optional h-index badge
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = ContagiousColors.Sky,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "First author: ${article.firstAuthor}",
-                    color = ContagiousColors.TextSecondary,
-                    fontSize = (12f * fontScale).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Surface(
+                    color = ContagiousColors.SurfaceElevated,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (onOpenAuthorProfile != null) {
+                            ContagiousColors.Sky.copy(alpha = 0.4f)
+                        } else {
+                            ContagiousColors.SurfaceBorder
+                        }
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = onOpenAuthorProfile != null) {
+                            onOpenAuthorProfile?.invoke(article)
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = ContagiousColors.Sky,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "First author: ",
+                            color = ContagiousColors.TextMuted,
+                            fontSize = (12f * fontScale).sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = article.firstAuthor,
+                            color = if (onOpenAuthorProfile != null) ContagiousColors.Sky else ContagiousColors.TextSecondary,
+                            fontSize = (12f * fontScale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = if (onOpenAuthorProfile != null) TextDecoration.Underline else TextDecoration.None,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (onOpenAuthorProfile != null) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = "Open researcher profile",
+                                tint = ContagiousColors.Sky,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+
+                article.firstAuthorHIndex?.let { hIndex ->
+                    Surface(
+                        color = Color(0xFF0A3A2B),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "h-index $hIndex",
+                            color = ContagiousColors.Emerald,
+                            fontSize = (11.5f * fontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

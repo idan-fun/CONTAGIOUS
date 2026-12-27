@@ -57,6 +57,7 @@ fun SavedScreen(
     uiState: ContagiousUiState,
     onSelectSort: (SortOption) -> Unit,
     onOpenFullText: (Article) -> Unit,
+    onOpenAuthorProfile: (Article) -> Unit,
     onReturnToFeed: (Article) -> Unit,
     onRemoveSaved: (Article) -> Unit,
     onShareSavedArticles: (List<Article>) -> Unit,
@@ -212,7 +213,7 @@ fun SavedScreen(
                             .clickable { onSelectSort(option) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -220,14 +221,19 @@ fun SavedScreen(
                                 imageVector = Icons.Default.ArrowDownward,
                                 contentDescription = null,
                                 tint = if (selected) Color(0xFF04261B) else ContagiousColors.TextMuted,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = option.label.removeSuffix(" ↓"),
+                                text = when (option) {
+                                    SortOption.PUBLISH_DATE_DESC -> "Date"
+                                    SortOption.IMPACT_FACTOR_DESC -> "Impact"
+                                    SortOption.H_INDEX_DESC -> "h-index"
+                                },
                                 color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -292,6 +298,7 @@ fun SavedScreen(
                         article = article,
                         onOpenFullText = onOpenFullText,
                         onRemove = onRemoveSaved,
+                        onOpenAuthorProfile = onOpenAuthorProfile,
                         onScrollToTop = ::scrollToTop,
                         onSave = null,
                         onReturnToFeed = onReturnToFeed,

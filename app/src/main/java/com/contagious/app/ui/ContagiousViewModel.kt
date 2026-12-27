@@ -3,6 +3,7 @@ package com.contagious.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.contagious.app.data.AuthorMetricsClient
 import com.contagious.app.data.EuropePmcClient
 import com.contagious.app.data.PreferencesRepository
 import com.contagious.app.model.Article
@@ -35,6 +36,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
     private val prefs = PreferencesRepository(application.applicationContext)
     private val client = EuropePmcClient()
+    private val authorMetricsClient = AuthorMetricsClient()
 
     private val _rawArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _savedArticles = MutableStateFlow<List<Article>>(emptyList())
@@ -45,6 +47,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var sessionPreviouslySeenIds: Set<String> = emptySet()
 
     private var fetchJob: Job? = null
+    private var enrichAuthorsJob: Job? = null
     private var lastFetchedSignature: String? = null
 
     init {
@@ -101,6 +104,27 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
+            SortOption.H_INDEX_DESC -> list.sortedWith(
+                compareByDescending<Article> { it.firstAuthorHIndex ?: -1 }
+                    .thenByDescending { it.impactFactor }
+                    .thenByDescending { it.publishedDateIso }
+                    .thenBy { it.title }
+            )
+        }
+    }
+
+    private fun enrichAuthorsInBackground(articles: List<Article>, persistCache: Boolean) {
+        if (articles.isEmpty()) return
+        enrichAuthorsJob?.cancel()
+        enrichAuthorsJob = viewModelScope.launch {
+            val enriched = authorMetricsClient.enrichFirstAuthors(articles)
+            if (enriched != _rawArticles.value) {
+                _rawArticles.value = enriched
+                if (persistCache) {
+                    prefs.saveCachedArticles(enriched)
+                }
+                applyState(articles = enriched)
+            }
         }
     }
 
@@ -189,6 +213,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                             String.format("%02d:%02d", t.hour, t.minute)
                         }
                     )
+                }
+                if (!result.isOfflineSample && result.articles.isNotEmpty()) {
+                    enrichAuthorsInBackground(result.articles, persistCache = true)
                 }
             }
         }

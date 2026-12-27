@@ -185,6 +185,7 @@ class EuropePmcClient(
         ) ?: return null
 
         val firstAuthor = extractFirstAuthor(item)
+        val firstAuthorOrcidUrl = extractFirstAuthorOrcidUrl(item)
         val rawAbstract = cleanMarkup(item.abstractText)
         val description = if (rawAbstract.isNotBlank()) {
             rawAbstract
@@ -217,7 +218,8 @@ class EuropePmcClient(
             categoryIds = categories,
             doi = item.doi,
             pmid = item.pmid,
-            isOpenAccess = isOa
+            isOpenAccess = isOa,
+            firstAuthorProfileUrl = firstAuthorOrcidUrl
         )
     }
 
@@ -234,6 +236,13 @@ class EuropePmcClient(
         }
         val fromString = item.authorString?.split(",")?.firstOrNull()?.trim()?.trimEnd('.')
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
+    }
+
+    private fun extractFirstAuthorOrcidUrl(item: EpmcArticleDto): String? {
+        val authorId = item.authorList?.author?.firstOrNull()?.authorId ?: return null
+        if (!authorId.type.equals("ORCID", ignoreCase = true)) return null
+        val value = authorId.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (value.startsWith("http", ignoreCase = true)) value else "https://orcid.org/$value"
     }
 
     private fun resolveFullTextUrl(item: EpmcArticleDto): String? {
@@ -335,7 +344,14 @@ private data class EpmcAuthorDto(
     val fullName: String? = null,
     val firstName: String? = null,
     val lastName: String? = null,
-    val collectiveName: String? = null
+    val collectiveName: String? = null,
+    val authorId: EpmcAuthorIdDto? = null
+)
+
+@Serializable
+private data class EpmcAuthorIdDto(
+    val type: String? = null,
+    val value: String? = null
 )
 
 @Serializable

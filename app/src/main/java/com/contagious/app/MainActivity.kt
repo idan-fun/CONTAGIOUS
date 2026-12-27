@@ -195,6 +195,9 @@ private fun ContagiousApp(
                 onOpenFullText = { article ->
                     openExternalLink(article.fullTextUrl, article.title)
                 },
+                onOpenAuthorProfile = { article ->
+                    openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
+                },
                 onSaveArticle = { article ->
                     viewModel.saveArticle(article)
                     scope.launch {
@@ -231,6 +234,9 @@ private fun ContagiousApp(
                 onSelectSort = { viewModel.setSortOption(it) },
                 onOpenFullText = { article ->
                     openExternalLink(article.fullTextUrl, article.title)
+                },
+                onOpenAuthorProfile = { article ->
+                    openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
                 },
                 onReturnToFeed = { article ->
                     viewModel.returnSavedArticleToFeed(article)
