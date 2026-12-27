@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -475,6 +477,18 @@ fun FeedScreen(
             }
 
             else -> {
+                val dividerIndex = uiState.previouslyShownDividerIndex
+                val newArticles = if (dividerIndex != null) {
+                    uiState.visibleArticles.take(dividerIndex)
+                } else {
+                    uiState.visibleArticles
+                }
+                val previouslyShownArticles = if (dividerIndex != null) {
+                    uiState.visibleArticles.drop(dividerIndex)
+                } else {
+                    emptyList()
+                }
+
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -482,7 +496,7 @@ fun FeedScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     itemsIndexed(
-                        items = uiState.visibleArticles,
+                        items = newArticles,
                         key = { _, article -> article.id }
                     ) { index, article ->
                         ArticleCard(
@@ -496,8 +510,100 @@ fun FeedScreen(
                             modifier = Modifier.animateItem()
                         )
                     }
+
+                    if (dividerIndex != null) {
+                        item(key = "previously_shown_divider") {
+                            PreviouslyShownDivider(modifier = Modifier.animateItem())
+                        }
+
+                        items(
+                            items = previouslyShownArticles,
+                            key = { article -> article.id }
+                        ) { article ->
+                            ArticleCard(
+                                article = article,
+                                onOpenFullText = onOpenFullText,
+                                onRemove = onRemoveArticle,
+                                onScrollToTop = ::scrollToTop,
+                                onSave = onSaveArticle,
+                                fontScale = config.fontScale,
+                                canScrollToTop = true,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PreviouslyShownDivider(
+    label: String = "PREVIOUSLY SHOWN",
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            ContagiousColors.SurfaceBorder,
+                            ContagiousColors.Emerald.copy(alpha = 0.45f)
+                        )
+                    )
+                )
+        )
+
+        Surface(
+            shape = CircleShape,
+            color = ContagiousColors.Surface,
+            border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+            modifier = Modifier.padding(horizontal = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(ContagiousColors.Emerald.copy(alpha = 0.75f))
+                )
+                Text(
+                    text = label,
+                    color = ContagiousColors.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            ContagiousColors.Emerald.copy(alpha = 0.45f),
+                            ContagiousColors.SurfaceBorder,
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
     }
 }

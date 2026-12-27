@@ -666,6 +666,23 @@ object FeedEngine {
         }
     }
 
+    /**
+     * Returns the index of the first previously shown article in [visibleArticles] when a
+     * chronological boundary exists (at least one new item above and one previously shown
+     * item below). Returns null for Impact Factor sort, active search, or when no boundary exists.
+     */
+    fun findPreviouslyShownDividerIndex(
+        visibleArticles: List<Article>,
+        previouslySeenIds: Set<String>,
+        sortOption: SortOption,
+        searchQuery: String = ""
+    ): Int? {
+        if (sortOption != SortOption.PUBLISH_DATE_DESC) return null
+        if (searchQuery.isNotBlank() || previouslySeenIds.isEmpty()) return null
+        val firstSeenIndex = visibleArticles.indexOfFirst { it.id in previouslySeenIds }
+        return firstSeenIndex.takeIf { it > 0 }
+    }
+
     fun formatRelativeAge(publishedDateIso: String, today: LocalDate = LocalDate.now()): String {
         val date = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull() ?: return publishedDateIso
         val days = ChronoUnit.DAYS.between(date, today)

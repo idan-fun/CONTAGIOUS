@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 data class ContagiousUiState(
     val config: FeedConfig = FeedConfig(),
     val visibleArticles: List<Article> = emptyList(),
+    val previouslyShownDividerIndex: Int? = null,
     val savedArticles: List<Article> = emptyList(),
     val totalFetchedCount: Int = 0,
     val searchQuery: String = "",
@@ -40,11 +41,16 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private val _uiState = MutableStateFlow(ContagiousUiState())
     val uiState: StateFlow<ContagiousUiState> = _uiState.asStateFlow()
 
+    // Frozen snapshot of article IDs seen in prior sessions so the divider stays stable while browsing
+    private var sessionPreviouslySeenIds: Set<String> = emptySet()
+
     private var fetchJob: Job? = null
     private var lastFetchedSignature: String? = null
 
     init {
         viewModelScope.launch {
+            sessionPreviouslySeenIds = prefs.loadSeenArticleIds()
+
             val cached = prefs.loadCachedArticles()
             if (cached.isNotEmpty()) {
                 _rawArticles.value = cached
@@ -109,11 +115,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             config = config,
             searchQuery = searchQuery
         )
+        val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
+            visibleArticles = processed,
+            previouslySeenIds = sessionPreviouslySeenIds,
+            sortOption = config.sortOption,
+            searchQuery = searchQuery
+        )
         val sortedSaved = sortArticles(saved, config.sortOption)
         _uiState.update {
             it.copy(
                 config = config,
                 visibleArticles = processed,
+                previouslyShownDividerIndex = dividerIndex,
                 savedArticles = sortedSaved,
                 totalFetchedCount = articles.size,
                 searchQuery = searchQuery
@@ -144,16 +157,26 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 _rawArticles.value = result.articles
                 if (!result.isOfflineSample && result.articles.isNotEmpty()) {
                     prefs.saveCachedArticles(result.articles)
+                    prefs.markArticlesSeen(result.articles.map { it.id }.toSet())
                 }
                 lastFetchedSignature = sig
+                val latestConfig = _uiState.value.config
+                val latestSearch = _uiState.value.searchQuery
                 val processed = FeedEngine.processFeed(
                     articles = result.articles,
-                    config = _uiState.value.config,
-                    searchQuery = _uiState.value.searchQuery
+                    config = latestConfig,
+                    searchQuery = latestSearch
+                )
+                val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
+                    visibleArticles = processed,
+                    previouslySeenIds = sessionPreviouslySeenIds,
+                    sortOption = latestConfig.sortOption,
+                    searchQuery = latestSearch
                 )
                 _uiState.update {
                     it.copy(
                         visibleArticles = processed,
+                        previouslyShownDividerIndex = dividerIndex,
                         totalFetchedCount = result.articles.size,
                         isLoading = false,
                         isOfflineSample = result.isOfflineSample,

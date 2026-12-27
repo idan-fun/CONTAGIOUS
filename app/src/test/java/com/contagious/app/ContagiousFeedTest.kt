@@ -12,6 +12,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -224,5 +225,63 @@ class ContagiousFeedTest {
         val text = "Background: Influenza burden.\nMethods We enrolled patients. Results: Our results showed benefit. Conclusions: Effective."
         val headings = FeedEngine.findAbstractSectionRanges(text).map { text.substring(it.first, it.last + 1) }
         assertEquals(listOf("Background:", "Methods", "Results:", "Conclusions:"), headings)
+    }
+
+    @Test
+    fun `returns previously shown divider index in publish date sort`() {
+        val config = FeedConfig(maxDaysToKeep = 30, sortOption = SortOption.PUBLISH_DATE_DESC)
+        val visible = FeedEngine.processFeed(sampleArticles, config, today = today) // [a3, a1, a2]
+        val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
+            visibleArticles = visible,
+            previouslySeenIds = setOf("a1", "a2"),
+            sortOption = SortOption.PUBLISH_DATE_DESC
+        )
+        assertEquals(1, dividerIndex)
+    }
+
+    @Test
+    fun `hides previously shown divider when all items are new or all already seen`() {
+        val config = FeedConfig(maxDaysToKeep = 30, sortOption = SortOption.PUBLISH_DATE_DESC)
+        val visible = FeedEngine.processFeed(sampleArticles, config, today = today) // [a3, a1, a2]
+
+        assertNull(
+            FeedEngine.findPreviouslyShownDividerIndex(
+                visibleArticles = visible,
+                previouslySeenIds = emptySet(),
+                sortOption = SortOption.PUBLISH_DATE_DESC
+            )
+        )
+        assertNull(
+            FeedEngine.findPreviouslyShownDividerIndex(
+                visibleArticles = visible,
+                previouslySeenIds = setOf("a3", "a1", "a2"),
+                sortOption = SortOption.PUBLISH_DATE_DESC
+            )
+        )
+    }
+
+    @Test
+    fun `hides previously shown divider in impact factor sort or active search`() {
+        val visible = FeedEngine.processFeed(
+            sampleArticles,
+            FeedConfig(maxDaysToKeep = 30, sortOption = SortOption.PUBLISH_DATE_DESC),
+            today = today
+        )
+
+        assertNull(
+            FeedEngine.findPreviouslyShownDividerIndex(
+                visibleArticles = visible,
+                previouslySeenIds = setOf("a1", "a2"),
+                sortOption = SortOption.IMPACT_FACTOR_DESC
+            )
+        )
+        assertNull(
+            FeedEngine.findPreviouslyShownDividerIndex(
+                visibleArticles = visible,
+                previouslySeenIds = setOf("a1", "a2"),
+                sortOption = SortOption.PUBLISH_DATE_DESC,
+                searchQuery = "klebsiella"
+            )
+        )
     }
 }

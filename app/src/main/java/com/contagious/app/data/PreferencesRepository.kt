@@ -35,6 +35,7 @@ class PreferencesRepository(private val context: Context) {
         val REMOVED_ARTICLE_IDS = stringSetPreferencesKey("removed_article_ids")
         val SAVED_ARTICLE_IDS = stringSetPreferencesKey("saved_article_ids")
         val SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
+        val SEEN_ARTICLE_IDS = stringSetPreferencesKey("seen_article_ids")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val CACHED_ARTICLES_JSON = stringPreferencesKey("cached_articles_json")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
@@ -90,6 +91,25 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveCachedArticles(articles: List<Article>) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.CACHED_ARTICLES_JSON] = json.encodeToString(articles.take(150))
+        }
+    }
+
+    suspend fun loadSeenArticleIds(): Set<String> {
+        return context.contagiousDataStore.data.first()[Keys.SEEN_ARTICLE_IDS] ?: emptySet()
+    }
+
+    suspend fun markArticlesSeen(articleIds: Set<String>, maxRetained: Int = 500) {
+        if (articleIds.isEmpty()) return
+        context.contagiousDataStore.edit { prefs ->
+            val existing = prefs[Keys.SEEN_ARTICLE_IDS] ?: emptySet()
+            val merged = buildSet {
+                addAll(articleIds)
+                for (id in existing) {
+                    if (size >= maxRetained) break
+                    add(id)
+                }
+            }
+            prefs[Keys.SEEN_ARTICLE_IDS] = merged
         }
     }
 
