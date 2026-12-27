@@ -90,7 +90,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun saveCachedArticles(articles: List<Article>) {
         context.contagiousDataStore.edit { prefs ->
-            prefs[Keys.CACHED_ARTICLES_JSON] = json.encodeToString(articles.take(150))
+            prefs[Keys.CACHED_ARTICLES_JSON] = json.encodeToString(articles.take(500))
         }
     }
 

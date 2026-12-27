@@ -386,4 +386,67 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `follows Europe PMC cursorMark across multiple pages`() = runTest {
+        val server = MockWebServer()
+        val page1 = """
+            {
+              "hitCount": 2,
+              "nextCursorMark": "cursor-page-2",
+              "resultList": {
+                "result": [
+                  {
+                    "id": "p1",
+                    "pmid": "1001",
+                    "doi": "10.3201/eid.page1",
+                    "title": "Influenza Page One Study",
+                    "abstractText": "Influenza surveillance study.",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "Emerging infectious diseases", "issn": "1080-6040" } }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val page2 = """
+            {
+              "hitCount": 2,
+              "nextCursorMark": "cursor-page-2",
+              "resultList": {
+                "result": [
+                  {
+                    "id": "p2",
+                    "pmid": "1002",
+                    "doi": "10.3201/eid.page2",
+                    "title": "Candida Page Two Study",
+                    "abstractText": "Fungal outbreak study.",
+                    "firstPublicationDate": "2026-11-10",
+                    "journalInfo": { "journal": { "title": "Emerging infectious diseases", "issn": "1080-6040" } }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setBody(page1).setResponseCode(200))
+        server.enqueue(MockResponse().setBody(page2).setResponseCode(200))
+        server.start()
+
+        try {
+            val client = EuropePmcClient(baseUrl = server.url("/search").toString())
+            val config = FeedConfig(
+                selectedJournalIds = setOf("eid"),
+                selectedCategoryIds = ContagiousCatalog.defaultCategoryIds,
+                maxDaysToKeep = 365
+            )
+            val result = client.fetchRecentArticles(config, today = today)
+            assertFalse(result.isOfflineSample)
+            assertEquals(2, result.articles.size)
+            assertEquals(2, server.requestCount)
+            assertTrue(result.articles.any { it.doi == "10.3201/eid.page1" })
+            assertTrue(result.articles.any { it.doi == "10.3201/eid.page2" })
+        } finally {
+            server.shutdown()
+        }
+    }
 }

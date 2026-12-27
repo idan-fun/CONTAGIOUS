@@ -63,9 +63,16 @@ class EuropePmcClient(
         val categoryClause = buildCategoryClause(config.selectedCategoryIds)
         val queries = mutableListOf<Pair<String, Int>>()
 
+        val maxPagesPerQuery = when {
+            maxDays <= 30 -> 2
+            maxDays <= 90 -> 3
+            else -> 5
+        }
+        val pageSize = 100
+
         if (dedicatedJournals.isNotEmpty()) {
-            // Split into balanced batches so high-volume journals don't starve specialized ones
-            dedicatedJournals.chunked(6).forEach { batch ->
+            // Smaller batches reduce starvation of lower-volume journals inside each query
+            dedicatedJournals.chunked(3).forEach { batch ->
                 val issnClause = buildIssnClause(batch)
                 val q = buildString {
                     append(issnClause)
@@ -74,7 +81,7 @@ class EuropePmcClient(
                         append(" AND ").append(categoryClause)
                     }
                 }
-                queries.add(q to 40)
+                queries.add(q to pageSize)
             }
         }
 
@@ -82,7 +89,7 @@ class EuropePmcClient(
             val issnClause = buildIssnClause(generalJournals)
             val topicClause = categoryClause ?: GENERAL_ID_SCOPE
             val q = "$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]"
-            queries.add(q to 35)
+            queries.add(q to pageSize)
         }
 
         val fetchedArticles = mutableListOf<Article>()
@@ -92,7 +99,7 @@ class EuropePmcClient(
         coroutineScope {
             val tasks = queries.map { (query, pageSize) ->
                 async {
-                    runCatching { executeSearch(query, pageSize) }
+                    runCatching { executeSearchAllPages(query, pageSize, maxPagesPerQuery) }
                 }
             }
             tasks.awaitAll().forEach { result ->
@@ -134,20 +141,52 @@ class EuropePmcClient(
         }
         val terms = ContagiousCatalog.categories
             .filter { it.id in selectedCategoryIds }
-            .flatMap { it.queryTerms.take(4) }
+            .flatMap { it.queryTerms }
             .distinct()
-            .take(18)
         if (terms.isEmpty()) return null
         return "(" + terms.joinToString(" OR ") { term ->
             if (term.contains(" ")) "\"$term\"" else term
         } + ")"
     }
 
-    private fun executeSearch(query: String, pageSize: Int): List<Article> {
+    private data class EpmcSearchPage(
+        val articles: List<Article>,
+        val nextCursorMark: String?
+    )
+
+    private fun executeSearchAllPages(
+        query: String,
+        pageSize: Int,
+        maxPages: Int
+    ): List<Article> {
+        val collected = mutableListOf<Article>()
+        var cursorMark = "*"
+        var pageIndex = 0
+
+        while (pageIndex < maxPages) {
+            val page = executeSearchPage(query, pageSize, cursorMark)
+            collected.addAll(page.articles)
+            pageIndex++
+
+            val nextCursor = page.nextCursorMark?.trim()
+            if (page.articles.isEmpty() || nextCursor.isNullOrEmpty() || nextCursor == cursorMark) {
+                break
+            }
+            cursorMark = nextCursor
+        }
+        return collected
+    }
+
+    private fun executeSearchPage(
+        query: String,
+        pageSize: Int,
+        cursorMark: String
+    ): EpmcSearchPage {
         val url = baseUrl.toHttpUrl().newBuilder()
             .addQueryParameter("query", query)
             .addQueryParameter("resultType", "core")
             .addQueryParameter("pageSize", pageSize.toString())
+            .addQueryParameter("cursorMark", cursorMark)
             .addQueryParameter("format", "json")
             .addQueryParameter("sort", "P_PDATE_D desc")
             .build()
@@ -163,14 +202,20 @@ class EuropePmcClient(
                 throw IllegalStateException("Europe PMC HTTP ${response.code}")
             }
             val body = response.body?.string().orEmpty()
-            return parseResponseJson(body)
+            return parseResponsePage(body)
         }
     }
 
-    internal fun parseResponseJson(jsonText: String): List<Article> {
+    internal fun parseResponseJson(jsonText: String): List<Article> =
+        parseResponsePage(jsonText).articles
+
+    private fun parseResponsePage(jsonText: String): EpmcSearchPage {
         val parsed = json.decodeFromString<EpmcSearchResponse>(jsonText)
         val rawResults = parsed.resultList?.result.orEmpty()
-        return rawResults.mapNotNull { item -> mapToArticle(item) }
+        return EpmcSearchPage(
+            articles = rawResults.mapNotNull { item -> mapToArticle(item) },
+            nextCursorMark = parsed.nextCursorMark
+        )
     }
 
     private fun mapToArticle(item: EpmcArticleDto): Article? {
@@ -307,6 +352,7 @@ class EuropePmcClient(
 @Serializable
 private data class EpmcSearchResponse(
     val hitCount: Int = 0,
+    val nextCursorMark: String? = null,
     val resultList: EpmcResultList? = null
 )
 
