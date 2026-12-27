@@ -12,6 +12,7 @@ import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,8 @@ data class ContagiousUiState(
     val previouslyShownDividerIndex: Int? = null,
     val savedArticles: List<Article> = emptyList(),
     val totalFetchedCount: Int = 0,
+    val totalHits: Int = 0,
+    val isSearchingRemote: Boolean = false,
     val searchQuery: String = "",
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
@@ -48,6 +51,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var sessionPreviouslySeenIds: Set<String> = emptySet()
 
     private var fetchJob: Job? = null
+    private var remoteSearchJob: Job? = null
     private var enrichAuthorsJob: Job? = null
     private var lastFetchedSignature: String? = null
 
@@ -217,6 +221,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                         visibleArticles = processed,
                         previouslyShownDividerIndex = dividerIndex,
                         totalFetchedCount = mergedArticles.size,
+                        totalHits = progress.totalHits,
                         isLoading = false,
                         isLoadingMore = progress.isLoadingMore,
                         isOfflineSample = progress.isOfflineSample,
@@ -242,6 +247,38 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
     fun updateSearchQuery(query: String) {
         applyState(searchQuery = query)
+        remoteSearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(isSearchingRemote = false) }
+            return
+        }
+        remoteSearchJob = viewModelScope.launch {
+            delay(450L)
+            _uiState.update { it.copy(isSearchingRemote = true) }
+            val result = client.searchArticles(trimmed, _uiState.value.config)
+            if (result.articles.isNotEmpty()) {
+                val existingById = _rawArticles.value.associateBy { it.id }
+                val merged = LinkedHashMap<String, Article>()
+                result.articles.forEach { incoming ->
+                    val existing = existingById[incoming.id]
+                    merged[incoming.id] = if (existing != null && (existing.firstAuthorHIndex != null || existing.firstAuthorProfileUrl != null)) {
+                        incoming.copy(
+                            firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
+                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl
+                        )
+                    } else {
+                        incoming
+                    }
+                }
+                _rawArticles.value.forEach { existing ->
+                    merged.putIfAbsent(existing.id, existing)
+                }
+                _rawArticles.value = merged.values.toList()
+                applyState(articles = _rawArticles.value, searchQuery = query)
+            }
+            _uiState.update { it.copy(isSearchingRemote = false) }
+        }
     }
 
     fun setSortOption(option: SortOption) {

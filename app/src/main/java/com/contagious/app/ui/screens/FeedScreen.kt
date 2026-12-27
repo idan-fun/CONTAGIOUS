@@ -220,7 +220,7 @@ fun FeedScreen(
                     }
                 }
 
-                if (uiState.isLoading) {
+                if (uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -408,6 +408,33 @@ fun FeedScreen(
                         modifier = Modifier.clickable(onClick = onRefresh)
                     )
                 }
+            }
+        }
+
+        // Subtle progressive loading / remote search status line
+        if (uiState.isLoadingMore || uiState.isSearchingRemote) {
+            val statusLabel = when {
+                uiState.isSearchingRemote -> "Searching Europe PMC…"
+                uiState.totalHits > 0 -> "${uiState.totalFetchedCount} of ${uiState.totalHits} loaded · Loading more…"
+                else -> "${uiState.totalFetchedCount} loaded · Loading more…"
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.6.dp,
+                    color = ContagiousColors.Emerald
+                )
+                Text(
+                    text = statusLabel,
+                    color = ContagiousColors.TextMuted,
+                    fontSize = 11.5.sp
+                )
             }
         }
 

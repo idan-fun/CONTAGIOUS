@@ -33,6 +33,7 @@ data class FetchFeedProgress(
     val articles: List<Article>,
     val isOfflineSample: Boolean,
     val isLoadingMore: Boolean,
+    val totalHits: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -150,106 +151,168 @@ class EuropePmcClient(
             config.selectedJournalIds.isEmpty() || it.id in config.selectedJournalIds
         }
         if (journalsToQuery.isEmpty()) {
-            emit(FetchFeedProgress(emptyList(), isOfflineSample = false, isLoadingMore = false))
+            emit(FetchFeedProgress(emptyList(), isOfflineSample = false, isLoadingMore = false, totalHits = 0))
             return@flow
+        }
+
+        val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
+        val dedicatedJournals = journalsToQuery.filter { !it.isGeneralMedicine }
+        val generalJournals = journalsToQuery.filter { it.isGeneralMedicine }
+        val categoryClause = buildCategoryClause(config.selectedCategoryIds)
+
+        // Split [today - maxDays, today] into 14-day slices (newest first)
+        // so 7-30 day queries complete in 1-3 fast slices without starving smaller journals.
+        val sliceDays = 14L
+        val slices = mutableListOf<Pair<String, String>>()
+        var sliceEnd = today
+        val earliest = today.minusDays(maxDays.toLong())
+        while (!sliceEnd.isBefore(earliest)) {
+            val sliceStart = sliceEnd.minusDays(sliceDays - 1L).let { if (it.isBefore(earliest)) earliest else it }
+            slices.add(
+                sliceStart.format(DateTimeFormatter.ISO_LOCAL_DATE) to
+                    sliceEnd.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            )
+            sliceEnd = sliceStart.minusDays(1L)
+        }
+
+        val pageSize = 100
+        val maxPagesPerSlice = 5
+        val accumulated = LinkedHashMap<String, Article>()
+        var totalEstimatedHits = 0
+        var anySuccess = false
+        var lastError: String? = null
+
+        for ((sliceIdx, slice) in slices.withIndex()) {
+            val (fromDate, toDate) = slice
+            val queries = mutableListOf<String>()
+            if (dedicatedJournals.isNotEmpty()) {
+                dedicatedJournals.chunked(4).forEach { batch ->
+                    val issnClause = buildIssnClause(batch)
+                    val q = buildString {
+                        append(issnClause)
+                        append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                        if (categoryClause != null) append(" AND ").append(categoryClause)
+                    }
+                    queries.add(q)
+                }
+            }
+            if (generalJournals.isNotEmpty()) {
+                val issnClause = buildIssnClause(generalJournals)
+                val topicClause = categoryClause ?: GENERAL_ID_SCOPE
+                queries.add("$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]")
+            }
+
+            val activeCursors = queries.associateWith { "*" }.toMutableMap()
+            var pageWave = 0
+
+            while (activeCursors.isNotEmpty() && pageWave < maxPagesPerSlice) {
+                currentCoroutineContext().ensureActive()
+                val currentBatch = activeCursors.entries.map { it.key to it.value }
+                val nextCursors = LinkedHashMap<String, String>()
+
+                val results = coroutineScope {
+                    currentBatch.map { (query, cursor) ->
+                        async(Dispatchers.IO) {
+                            Triple(query, cursor, runCatching { executeSearchPage(query, pageSize, cursor) })
+                        }
+                    }.awaitAll()
+                }
+
+                results.forEach { (query, usedCursor, result) ->
+                    result.onSuccess { page ->
+                        anySuccess = true
+                        if (pageWave == 0) {
+                            totalEstimatedHits += page.hitCount
+                        }
+                        page.articles.forEach { article ->
+                            accumulated.putIfAbsent(article.id, article)
+                        }
+                        val next = page.nextCursorMark?.trim()
+                        if (page.articles.isNotEmpty() && !next.isNullOrEmpty() && next != usedCursor) {
+                            nextCursors[query] = next
+                        }
+                    }.onFailure { err ->
+                        lastError = err.message ?: "Network error"
+                    }
+                }
+
+                activeCursors.clear()
+                activeCursors.putAll(nextCursors)
+                pageWave++
+
+                if (!anySuccess && sliceIdx == 0 && pageWave == 1) {
+                    emit(
+                        FetchFeedProgress(
+                            articles = OfflineSampleData.buildSampleArticles(today),
+                            isOfflineSample = true,
+                            isLoadingMore = false,
+                            totalHits = 0,
+                            errorMessage = lastError ?: "Unable to reach Europe PMC"
+                        )
+                    )
+                    return@flow
+                }
+
+                val hasMoreInSlice = activeCursors.isNotEmpty() && pageWave < maxPagesPerSlice
+                val hasMoreSlices = sliceIdx < slices.lastIndex
+                val sortedSoFar = accumulated.values.sortedWith(
+                    compareByDescending<Article> { it.publishedDateIso }
+                        .thenByDescending { it.impactFactor }
+                        .thenBy { it.title }
+                )
+                emit(
+                    FetchFeedProgress(
+                        articles = sortedSoFar,
+                        isOfflineSample = false,
+                        isLoadingMore = hasMoreInSlice || hasMoreSlices,
+                        totalHits = maxOf(totalEstimatedHits, sortedSoFar.size),
+                        errorMessage = null
+                    )
+                )
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    suspend fun searchArticles(
+        searchText: String,
+        config: FeedConfig,
+        today: LocalDate = LocalDate.now()
+    ): FetchFeedResult = withContext(Dispatchers.IO) {
+        val cleaned = searchText.trim().replace("\"", "")
+        if (cleaned.length < 2) {
+            return@withContext FetchFeedResult(emptyList(), isOfflineSample = false)
+        }
+        val journalsToQuery = ContagiousCatalog.journals.filter {
+            config.selectedJournalIds.isEmpty() || it.id in config.selectedJournalIds
+        }
+        if (journalsToQuery.isEmpty()) {
+            return@withContext FetchFeedResult(emptyList(), isOfflineSample = false)
         }
 
         val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
         val fromDate = today.minusDays(maxDays.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
         val toDate = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
-
-        val dedicatedJournals = journalsToQuery.filter { !it.isGeneralMedicine }
-        val generalJournals = journalsToQuery.filter { it.isGeneralMedicine }
+        val issnClause = buildIssnClause(journalsToQuery)
         val categoryClause = buildCategoryClause(config.selectedCategoryIds)
+        val termClause = "(AUTH:\"$cleaned\" OR TITLE:\"$cleaned\" OR ABSTRACT:\"$cleaned\")"
 
-        val queries = mutableListOf<String>()
-        if (dedicatedJournals.isNotEmpty()) {
-            dedicatedJournals.chunked(3).forEach { batch ->
-                val issnClause = buildIssnClause(batch)
-                val q = buildString {
-                    append(issnClause)
-                    append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
-                    if (categoryClause != null) {
-                        append(" AND ").append(categoryClause)
-                    }
-                }
-                queries.add(q)
-            }
-        }
-        if (generalJournals.isNotEmpty()) {
-            val issnClause = buildIssnClause(generalJournals)
-            val topicClause = categoryClause ?: GENERAL_ID_SCOPE
-            queries.add("$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]")
+        val q = buildString {
+            append(issnClause)
+            append(" AND ").append(termClause)
+            append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+            if (categoryClause != null) append(" AND ").append(categoryClause)
         }
 
-        val pageSize = 100
-        val maxWaves = 25
-        val activeCursors = queries.associateWith { "*" }.toMutableMap()
-        val accumulated = LinkedHashMap<String, Article>()
-        var anySuccess = false
-        var lastError: String? = null
-        var wave = 0
-
-        while (activeCursors.isNotEmpty() && wave < maxWaves) {
-            currentCoroutineContext().ensureActive()
-            val currentBatch = activeCursors.entries.map { it.key to it.value }
-            val nextCursors = LinkedHashMap<String, String>()
-
-            val results = coroutineScope {
-                currentBatch.map { (query, cursor) ->
-                    async(Dispatchers.IO) {
-                        Triple(query, cursor, runCatching { executeSearchPage(query, pageSize, cursor) })
-                    }
-                }.awaitAll()
+        val result = runCatching { executeSearchAllPages(q, pageSize = 100, maxPages = 3) }
+        result.fold(
+            onSuccess = { articles ->
+                FetchFeedResult(articles.distinctBy { it.id }, isOfflineSample = false)
+            },
+            onFailure = { err ->
+                FetchFeedResult(emptyList(), isOfflineSample = false, errorMessage = err.message)
             }
-
-            results.forEach { (query, usedCursor, result) ->
-                result.onSuccess { page ->
-                    anySuccess = true
-                    page.articles.forEach { article ->
-                        accumulated.putIfAbsent(article.id, article)
-                    }
-                    val next = page.nextCursorMark?.trim()
-                    if (page.articles.isNotEmpty() && !next.isNullOrEmpty() && next != usedCursor) {
-                        nextCursors[query] = next
-                    }
-                }.onFailure { err ->
-                    lastError = err.message ?: "Network error"
-                }
-            }
-
-            activeCursors.clear()
-            activeCursors.putAll(nextCursors)
-            wave++
-
-            if (!anySuccess && wave == 1) {
-                emit(
-                    FetchFeedProgress(
-                        articles = OfflineSampleData.buildSampleArticles(today),
-                        isOfflineSample = true,
-                        isLoadingMore = false,
-                        errorMessage = lastError ?: "Unable to reach Europe PMC"
-                    )
-                )
-                return@flow
-            }
-
-            val hasMore = activeCursors.isNotEmpty() && wave < maxWaves
-            val sortedSoFar = accumulated.values.sortedWith(
-                compareByDescending<Article> { it.publishedDateIso }
-                    .thenByDescending { it.impactFactor }
-                    .thenBy { it.title }
-            )
-            emit(
-                FetchFeedProgress(
-                    articles = sortedSoFar,
-                    isOfflineSample = false,
-                    isLoadingMore = hasMore,
-                    errorMessage = null
-                )
-            )
-        }
-    }.flowOn(Dispatchers.IO)
+        )
+    }
 
     private fun buildIssnClause(journals: List<ScientificJournal>): String {
         val issns = journals.flatMap { listOf(it.issn, it.eIssn) }.distinct()
@@ -335,7 +398,8 @@ class EuropePmcClient(
         val rawResults = parsed.resultList?.result.orEmpty()
         return EpmcSearchPage(
             articles = rawResults.mapNotNull { item -> mapToArticle(item) },
-            nextCursorMark = parsed.nextCursorMark
+            nextCursorMark = parsed.nextCursorMark,
+            hitCount = parsed.hitCount
         )
     }
 
