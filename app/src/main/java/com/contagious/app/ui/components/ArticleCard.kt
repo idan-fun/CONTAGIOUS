@@ -150,7 +150,10 @@ fun ArticleCard(
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = "${article.publishedDateIso} · ${FeedEngine.formatRelativeAge(article.publishedDateIso)}",
+                                text = FeedEngine.formatRelativeAge(article.publishedDateIso)
+                                    .takeIf { it != article.publishedDateIso && it.isNotBlank() }
+                                    ?.let { "${article.publishedDateIso} · $it" }
+                                    ?: article.publishedDateIso,
                                 color = ContagiousColors.TextMuted,
                                 fontSize = 11.sp,
                                 maxLines = 1,
