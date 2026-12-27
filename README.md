@@ -7,7 +7,6 @@
 **CONTAGIOUS** is an open-source Android phone application built with **Kotlin** and **Jetpack Compose** that delivers a live feed of recently published scientific articles across infectious diseases specialties from 23 leading medical and microbiology journals (impact factor 3+).
 
 🌐 **Live Site & Interactive Demo:** https://idan-fun.github.io/CONTAGIOUS/  
-📦 **Android APK Download:** [contagious.apk](https://idan-fun.github.io/CONTAGIOUS/downloads/contagious.apk) (`v1.1.1`, SHA-256: `e6c93d1b4f41dac1801d64db422eb3617087930a384f9a5769e2aa3534471e2a`)
 
 ## Key Features
 
