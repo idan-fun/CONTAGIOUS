@@ -41,7 +41,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.contagious.app.model.BUY_ME_A_TEA_URL
 import com.contagious.app.model.FeedEngine
-import com.contagious.app.model.GEMINI_NOTEBOOK_URL
 import com.contagious.app.ui.ContagiousViewModel
 import com.contagious.app.ui.screens.ConfigScreen
 import com.contagious.app.ui.screens.FeedScreen
@@ -106,7 +105,7 @@ private fun ContagiousApp(
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            val chooser = Intent.createChooser(sendIntent, "Export to Gemini Notebook").apply {
+            val chooser = Intent.createChooser(sendIntent, "Share saved articles").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
@@ -115,7 +114,7 @@ private fun ContagiousApp(
         if (!shared) {
             copyToClipboard(subject, text)
             scope.launch {
-                snackbarHostState.showSnackbar("Copied export prompt to clipboard")
+                snackbarHostState.showSnackbar("Copied saved articles to clipboard")
             }
         }
     }
@@ -259,31 +258,9 @@ private fun ContagiousApp(
                         }
                     }
                 },
-                onExportToGeminiNotebookUrls = { articles ->
-                    val urls = FeedEngine.buildGeminiNotebookUrlList(articles)
-                    copyToClipboard("Gemini Notebook URLs", urls)
-                    openExternalLink(GEMINI_NOTEBOOK_URL, "Gemini Notebook")
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "Copied ${articles.size} full-text URLs — in Gemini Notebook tap Create New → Website → Paste",
-                            duration = SnackbarDuration.Long
-                        )
-                    }
-                },
-                onExportToGeminiNotebookPrompt = { articles ->
-                    val prompt = FeedEngine.buildGeminiNotebookExportPrompt(articles)
-                    copyToClipboard("Gemini Notebook Prompt", prompt)
-                    openExternalLink(GEMINI_NOTEBOOK_URL, "Gemini Notebook")
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "Copied full-text fetch prompt — paste into a new Gemini Notebook",
-                            duration = SnackbarDuration.Long
-                        )
-                    }
-                },
-                onShareToGeminiNotebook = { articles ->
-                    val prompt = FeedEngine.buildGeminiNotebookExportPrompt(articles)
-                    sharePlainText("CONTAGIOUS Saved Research", prompt)
+                onShareSavedArticles = { articles ->
+                    val shareText = FeedEngine.buildSavedArticlesShareText(articles)
+                    sharePlainText("CONTAGIOUS — Saved Articles", shareText)
                 },
                 onClearAllSaved = {
                     viewModel.clearAllSavedArticles()

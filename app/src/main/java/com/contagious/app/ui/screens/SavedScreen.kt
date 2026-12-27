@@ -21,16 +21,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,16 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.Article
@@ -64,9 +59,7 @@ fun SavedScreen(
     onOpenFullText: (Article) -> Unit,
     onReturnToFeed: (Article) -> Unit,
     onRemoveSaved: (Article) -> Unit,
-    onExportToGeminiNotebookUrls: (List<Article>) -> Unit,
-    onExportToGeminiNotebookPrompt: (List<Article>) -> Unit,
-    onShareToGeminiNotebook: (List<Article>) -> Unit,
+    onShareSavedArticles: (List<Article>) -> Unit,
     onClearAllSaved: () -> Unit,
     onGoToFeed: () -> Unit,
     modifier: Modifier = Modifier
@@ -75,7 +68,6 @@ fun SavedScreen(
     val savedArticles = uiState.savedArticles
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    var showExportDialog by remember { mutableStateOf(false) }
     val isScrolledFromTop by remember {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
@@ -141,19 +133,44 @@ fun SavedScreen(
                             text = "Saved Articles",
                             color = ContagiousColors.TextPrimary,
                             fontSize = 19.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${savedArticles.size} saved for later reading",
                             color = ContagiousColors.Sky,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
                 if (savedArticles.isNotEmpty()) {
-                    TextButton(onClick = onClearAllSaved) {
+                    TextButton(
+                        onClick = { onShareSavedArticles(savedArticles) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share saved articles",
+                            tint = ContagiousColors.Emerald,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Share",
+                            color = ContagiousColors.Emerald,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    TextButton(
+                        onClick = onClearAllSaved,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
                             contentDescription = null,
@@ -173,46 +190,6 @@ fun SavedScreen(
         }
 
         if (savedArticles.isNotEmpty()) {
-            // Export to Gemini Notebook banner button
-            Surface(
-                color = Color(0xFF0A2A36),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showExportDialog = true }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = ContagiousColors.Emerald,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Export to Gemini Notebook",
-                            color = ContagiousColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Create a new notebook & fetch full text for ${savedArticles.size} saved ${if (savedArticles.size == 1) "article" else "articles"}",
-                            color = ContagiousColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-            }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,119 +302,5 @@ fun SavedScreen(
                 }
             }
         }
-    }
-
-    if (showExportDialog && savedArticles.isNotEmpty()) {
-        AlertDialog(
-            onDismissRequest = { showExportDialog = false },
-            containerColor = ContagiousColors.Surface,
-            titleContentColor = ContagiousColors.TextPrimary,
-            textContentColor = ContagiousColors.TextSecondary,
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = ContagiousColors.Emerald
-                )
-            },
-            title = {
-                Text(
-                    text = "Export to Gemini Notebook",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Prepare ${savedArticles.size} saved ${if (savedArticles.size == 1) "article" else "articles"} for a new Gemini Notebook. Choose how you want to import full text:",
-                        fontSize = 13.5.sp
-                    )
-                    Button(
-                        onClick = {
-                            showExportDialog = false
-                            onExportToGeminiNotebookUrls(savedArticles)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ContagiousColors.Emerald,
-                            contentColor = Color(0xFF04261B)
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Copy Full-Text URLs & Open",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                    Text(
-                        text = "Best for Gemini Notebook: tap Create New → Add sources → Website → Paste to fetch all full texts at once.",
-                        color = ContagiousColors.TextMuted,
-                        fontSize = 11.5.sp
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            showExportDialog = false
-                            onExportToGeminiNotebookPrompt(savedArticles)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = ContagiousColors.Sky
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Copy Fetch Prompt & Open",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            showExportDialog = false
-                            onShareToGeminiNotebook(savedArticles)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = ContagiousColors.TextPrimary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Share Prompt to App…",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showExportDialog = false }) {
-                    Text("Cancel", color = ContagiousColors.TextMuted)
-                }
-            }
-        )
     }
 }

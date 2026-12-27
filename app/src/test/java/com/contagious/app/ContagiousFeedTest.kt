@@ -286,21 +286,13 @@ class ContagiousFeedTest {
     }
 
     @Test
-    fun `builds deduplicated Gemini Notebook full-text URL list`() {
-        val urls = FeedEngine.buildGeminiNotebookUrlList(listOf(sampleArticles[0], sampleArticles[1], sampleArticles[0]))
-        assertEquals(
-            "https://doi.org/10.1016/test1\nhttps://doi.org/10.1056/test2",
-            urls
-        )
-    }
-
-    @Test
-    fun `builds Gemini Notebook export prompt requesting full text`() {
-        val prompt = FeedEngine.buildGeminiNotebookExportPrompt(listOf(sampleArticles[0]), today = today)
-        assertTrue(prompt.contains("Create a new Gemini Notebook"))
-        assertTrue(prompt.contains("fetch the full text"))
-        assertTrue(prompt.contains("Carbapenem-Resistant Klebsiella Surveillance"))
-        assertTrue(prompt.contains("https://doi.org/10.1016/test1"))
+    fun `builds plain-text share summary for saved articles`() {
+        val text = FeedEngine.buildSavedArticlesShareText(listOf(sampleArticles[0], sampleArticles[1]), today = today)
+        assertTrue(text.contains("CONTAGIOUS — Saved Infectious Diseases Articles (2026-12-26)"))
+        assertTrue(text.contains("1. Carbapenem-Resistant Klebsiella Surveillance"))
+        assertTrue(text.contains("https://doi.org/10.1016/test1"))
+        assertTrue(text.contains("2. mRNA Influenza Vaccine Trial"))
+        assertTrue(text.contains("https://doi.org/10.1056/test2"))
     }
 
     @Test
