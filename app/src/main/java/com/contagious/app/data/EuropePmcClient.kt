@@ -335,7 +335,8 @@ class EuropePmcClient(
 
     private data class EpmcSearchPage(
         val articles: List<Article>,
-        val nextCursorMark: String?
+        val nextCursorMark: String?,
+        val hitCount: Int = 0
     )
 
     private fun executeSearchAllPages(
