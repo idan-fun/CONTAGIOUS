@@ -482,21 +482,19 @@ fun FeedScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     itemsIndexed(
-    items = uiState.visibleArticles,
-    key = { _, article -> article.id }
-) { index, article ->
-    ArticleCard(
-        article = article,
-        onOpenFullText = onOpenFullText,
-        onRemove = onRemoveArticle,
-        onScrollToTop = ::scrollToTop,
-        onSave = onSaveArticle,
-        fontScale = config.fontScale,
-        canScrollToTop = index > 0 || isScrolledFromTop,
-        modifier = Modifier.animateItem()
-    )
-}
-
+                        items = uiState.visibleArticles,
+                        key = { _, article -> article.id }
+                    ) { index, article ->
+                        ArticleCard(
+                            article = article,
+                            onOpenFullText = onOpenFullText,
+                            onRemove = onRemoveArticle,
+                            onScrollToTop = ::scrollToTop,
+                            onSave = onSaveArticle,
+                            fontScale = config.fontScale,
+                            canScrollToTop = index > 0 || isScrolledFromTop,
+                            modifier = Modifier.animateItem()
+                        )
                     }
                 }
             }
