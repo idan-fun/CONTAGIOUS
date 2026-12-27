@@ -284,4 +284,46 @@ class ContagiousFeedTest {
             )
         )
     }
+
+    @Test
+    fun `builds deduplicated Gemini Notebook full-text URL list`() {
+        val urls = FeedEngine.buildGeminiNotebookUrlList(listOf(sampleArticles[0], sampleArticles[1], sampleArticles[0]))
+        assertEquals(
+            "https://doi.org/10.1016/test1\nhttps://doi.org/10.1056/test2",
+            urls
+        )
+    }
+
+    @Test
+    fun `builds Gemini Notebook export prompt requesting full text`() {
+        val prompt = FeedEngine.buildGeminiNotebookExportPrompt(listOf(sampleArticles[0]), today = today)
+        assertTrue(prompt.contains("Create a new Gemini Notebook"))
+        assertTrue(prompt.contains("fetch the full text"))
+        assertTrue(prompt.contains("Carbapenem-Resistant Klebsiella Surveillance"))
+        assertTrue(prompt.contains("https://doi.org/10.1016/test1"))
+    }
+
+    @Test
+    fun `returned saved article appears in feed only if it matches active filters`() {
+        val matchingConfig = FeedConfig(
+            selectedJournalIds = setOf("lancet_id"),
+            maxDaysToKeep = 30,
+            savedArticleIds = emptySet(),
+            removedArticleIds = emptySet()
+        )
+        assertEquals(
+            listOf("a1"),
+            FeedEngine.processFeed(sampleArticles, matchingConfig, today = today).map { it.id }
+        )
+
+        val nonMatchingConfig = matchingConfig.copy(selectedJournalIds = setOf("nejm"))
+        assertFalse(
+            "a1" in FeedEngine.processFeed(sampleArticles, nonMatchingConfig, today = today).map { it.id }
+        )
+
+        val permanentlyRemovedConfig = matchingConfig.copy(removedArticleIds = setOf("a1"))
+        assertTrue(
+            FeedEngine.processFeed(sampleArticles, permanentlyRemovedConfig, today = today).isEmpty()
+        )
+    }
 }

@@ -172,6 +172,11 @@ class PreferencesRepository(private val context: Context) {
             val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentIds + article.id
 
+            val currentRemoved = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
+            if (article.id in currentRemoved) {
+                prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemoved - article.id
+            }
+
             val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
                 ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
                 .orEmpty()
@@ -184,6 +189,27 @@ class PreferencesRepository(private val context: Context) {
         context.contagiousDataStore.edit { prefs ->
             val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentIds - articleId
+
+            val currentRemoved = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
+            if (articleId in currentRemoved) {
+                prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemoved - articleId
+            }
+
+            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
+                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
+                .orEmpty()
+            val updatedList = currentList.filterNot { it.id == articleId }
+            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
+        }
+    }
+
+    suspend fun removeSavedArticlePermanently(articleId: String) {
+        context.contagiousDataStore.edit { prefs ->
+            val currentSavedIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
+            prefs[Keys.SAVED_ARTICLE_IDS] = currentSavedIds - articleId
+
+            val currentRemovedIds = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
+            prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemovedIds + articleId
 
             val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
                 ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }

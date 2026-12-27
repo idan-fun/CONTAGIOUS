@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.contagious.app.model.BUY_ME_A_TEA_URL
+import com.contagious.app.model.FeedEngine
+import com.contagious.app.model.GEMINI_NOTEBOOK_URL
 import com.contagious.app.ui.ContagiousViewModel
 import com.contagious.app.ui.screens.ConfigScreen
 import com.contagious.app.ui.screens.FeedScreen
@@ -76,6 +78,11 @@ private fun ContagiousApp(
     val scope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(AppTab.FEED) }
 
+    fun copyToClipboard(label: String, text: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
     fun openExternalLink(url: String, fallbackLabel: String) {
         val opened = runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
@@ -85,10 +92,30 @@ private fun ContagiousApp(
         }.isSuccess
 
         if (!opened) {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText(fallbackLabel, url))
+            copyToClipboard(fallbackLabel, url)
             scope.launch {
                 snackbarHostState.showSnackbar("No browser found — copied link: $url")
+            }
+        }
+    }
+
+    fun sharePlainText(subject: String, text: String) {
+        val shared = runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            val chooser = Intent.createChooser(sendIntent, "Export to Gemini Notebook").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        }.isSuccess
+
+        if (!shared) {
+            copyToClipboard(subject, text)
+            scope.launch {
+                snackbarHostState.showSnackbar("Copied export prompt to clipboard")
             }
         }
     }
@@ -206,11 +233,11 @@ private fun ContagiousApp(
                 onOpenFullText = { article ->
                     openExternalLink(article.fullTextUrl, article.title)
                 },
-                onRemoveSaved = { article ->
-                    viewModel.unsaveArticle(article.id)
+                onReturnToFeed = { article ->
+                    viewModel.returnSavedArticleToFeed(article)
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "Removed from Saved",
+                            message = "Returned to Feed (shown if it matches current filters)",
                             actionLabel = "Undo",
                             duration = SnackbarDuration.Short
                         )
@@ -218,6 +245,45 @@ private fun ContagiousApp(
                             viewModel.saveArticle(article)
                         }
                     }
+                },
+                onRemoveSaved = { article ->
+                    viewModel.removeSavedArticlePermanently(article.id)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Article removed completely",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.saveArticle(article)
+                        }
+                    }
+                },
+                onExportToGeminiNotebookUrls = { articles ->
+                    val urls = FeedEngine.buildGeminiNotebookUrlList(articles)
+                    copyToClipboard("Gemini Notebook URLs", urls)
+                    openExternalLink(GEMINI_NOTEBOOK_URL, "Gemini Notebook")
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = "Copied ${articles.size} full-text URLs — in Gemini Notebook tap Create New → Website → Paste",
+                            duration = SnackbarDuration.Long
+                        )
+                    }
+                },
+                onExportToGeminiNotebookPrompt = { articles ->
+                    val prompt = FeedEngine.buildGeminiNotebookExportPrompt(articles)
+                    copyToClipboard("Gemini Notebook Prompt", prompt)
+                    openExternalLink(GEMINI_NOTEBOOK_URL, "Gemini Notebook")
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = "Copied full-text fetch prompt — paste into a new Gemini Notebook",
+                            duration = SnackbarDuration.Long
+                        )
+                    }
+                },
+                onShareToGeminiNotebook = { articles ->
+                    val prompt = FeedEngine.buildGeminiNotebookExportPrompt(articles)
+                    sharePlainText("CONTAGIOUS Saved Research", prompt)
                 },
                 onClearAllSaved = {
                     viewModel.clearAllSavedArticles()

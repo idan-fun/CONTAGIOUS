@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 const val BUY_ME_A_TEA_URL = "https://paypal.me/IdanDrinksTea"
+const val GEMINI_NOTEBOOK_URL = "https://notebooklm.google.com/"
 
 enum class SortOption(val label: String) {
     PUBLISH_DATE_DESC("Publish Date ↓"),
@@ -681,6 +682,45 @@ object FeedEngine {
         if (searchQuery.isNotBlank() || previouslySeenIds.isEmpty()) return null
         val firstSeenIndex = visibleArticles.indexOfFirst { it.id in previouslySeenIds }
         return firstSeenIndex.takeIf { it > 0 }
+    }
+
+    /**
+     * Builds a newline-separated list of distinct full-text URLs suitable for bulk-pasting
+     * into Gemini Notebook (Add sources -> Website).
+     */
+    fun buildGeminiNotebookUrlList(articles: List<Article>): String {
+        return articles
+            .map { it.fullTextUrl.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString("\n")
+    }
+
+    /**
+     * Builds a structured prompt requesting a new Gemini Notebook and full-text retrieval
+     * for all currently saved articles.
+     */
+    fun buildGeminiNotebookExportPrompt(
+        articles: List<Article>,
+        today: LocalDate = LocalDate.now()
+    ): String {
+        if (articles.isEmpty()) return ""
+        return buildString {
+            appendLine("Create a new Gemini Notebook titled \"CONTAGIOUS Saved Research ($today)\" and fetch the full text for each of the following ${articles.size} saved infectious diseases articles:")
+            appendLine()
+            articles.forEachIndexed { index, article ->
+                appendLine("${index + 1}. ${article.title}")
+                appendLine("   Journal: ${article.journalName} (IF ${String.format(java.util.Locale.US, "%.1f", article.impactFactor)}) | Published: ${article.publishedDateIso} | First author: ${article.firstAuthor}")
+                val identifiers = listOfNotNull(
+                    article.doi?.takeIf { it.isNotBlank() }?.let { "DOI: $it" },
+                    article.pmid?.takeIf { it.isNotBlank() }?.let { "PMID: $it" }
+                )
+                if (identifiers.isNotEmpty()) {
+                    appendLine("   ${identifiers.joinToString(" | ")}")
+                }
+                appendLine("   Full text URL: ${article.fullTextUrl}")
+            }
+        }.trimEnd()
     }
 
     fun formatRelativeAge(publishedDateIso: String, today: LocalDate = LocalDate.now()): String {

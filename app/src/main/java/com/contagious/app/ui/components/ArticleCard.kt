@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
@@ -66,6 +67,7 @@ fun ArticleCard(
     onRemove: (Article) -> Unit,
     onScrollToTop: () -> Unit,
     onSave: ((Article) -> Unit)? = null,
+    onReturnToFeed: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
     modifier: Modifier = Modifier
@@ -250,7 +252,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Action row: Full Text link + Save (when in Feed) + Remove + Back to Top
+            // Action row: Full Text link + Save (Feed) / To Feed (Saved) + Remove + Back to Top
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -300,6 +302,33 @@ fun ArticleCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Save",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (onReturnToFeed != null) {
+                    OutlinedButton(
+                        onClick = { onReturnToFeed(article) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0xFF0C2A3E),
+                            contentColor = ContagiousColors.Sky
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Undo,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "To Feed",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,
                             maxLines = 1,

@@ -298,6 +298,21 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun returnSavedArticleToFeed(article: Article) {
+        if (_rawArticles.value.none { it.id == article.id }) {
+            _rawArticles.value = listOf(article) + _rawArticles.value
+        }
+        viewModelScope.launch {
+            prefs.unsaveArticle(article.id)
+        }
+    }
+
+    fun removeSavedArticlePermanently(articleId: String) {
+        viewModelScope.launch {
+            prefs.removeSavedArticlePermanently(articleId)
+        }
+    }
+
     fun clearAllSavedArticles() {
         viewModelScope.launch {
             prefs.clearAllSavedArticles()
