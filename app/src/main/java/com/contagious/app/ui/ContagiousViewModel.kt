@@ -27,6 +27,7 @@ data class ContagiousUiState(
     val totalFetchedCount: Int = 0,
     val searchQuery: String = "",
     val isLoading: Boolean = true,
+    val isLoadingMore: Boolean = false,
     val isOfflineSample: Boolean = false,
     val errorMessage: String? = null,
     val lastUpdatedLabel: String? = null
@@ -167,27 +168,41 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = client.fetchRecentArticles(currentConfig)
-            if (result.isOfflineSample && _rawArticles.value.isNotEmpty()) {
-                // Keep previously cached live articles if available, only show brief notice
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Showing cached feed — ${result.errorMessage ?: "offline"}"
-                    )
+            _uiState.update { it.copy(isLoading = true, isLoadingMore = false, errorMessage = null) }
+            client.fetchArticlesProgressively(currentConfig).collect { progress ->
+                if (progress.isOfflineSample && _rawArticles.value.isNotEmpty()) {
+                    // Keep previously cached live articles if available, only show brief notice
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            errorMessage = "Showing cached feed — ${progress.errorMessage ?: "offline"}"
+                        )
+                    }
+                    return@collect
                 }
-            } else {
-                _rawArticles.value = result.articles
-                if (!result.isOfflineSample && result.articles.isNotEmpty()) {
-                    prefs.saveCachedArticles(result.articles)
-                    prefs.markArticlesSeen(result.articles.map { it.id }.toSet())
+
+                // Preserve any already-enriched author metrics across progressive waves
+                val existingById = _rawArticles.value.associateBy { it.id }
+                val mergedArticles = progress.articles.map { incoming ->
+                    val existing = existingById[incoming.id]
+                    if (existing != null && (existing.firstAuthorHIndex != null || existing.firstAuthorProfileUrl != null)) {
+                        incoming.copy(
+                            firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
+                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl
+                        )
+                    } else {
+                        incoming
+                    }
                 }
+
+                _rawArticles.value = mergedArticles
                 lastFetchedSignature = sig
+
                 val latestConfig = _uiState.value.config
                 val latestSearch = _uiState.value.searchQuery
                 val processed = FeedEngine.processFeed(
-                    articles = result.articles,
+                    articles = mergedArticles,
                     config = latestConfig,
                     searchQuery = latestSearch
                 )
@@ -201,11 +216,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     it.copy(
                         visibleArticles = processed,
                         previouslyShownDividerIndex = dividerIndex,
-                        totalFetchedCount = result.articles.size,
+                        totalFetchedCount = mergedArticles.size,
                         isLoading = false,
-                        isOfflineSample = result.isOfflineSample,
-                        errorMessage = if (result.isOfflineSample) {
-                            "Offline sample feed (${result.errorMessage ?: "check internet connection"})"
+                        isLoadingMore = progress.isLoadingMore,
+                        isOfflineSample = progress.isOfflineSample,
+                        errorMessage = if (progress.isOfflineSample) {
+                            "Offline sample feed (${progress.errorMessage ?: "check internet connection"})"
                         } else {
                             null
                         },
@@ -214,8 +230,11 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                         }
                     )
                 }
-                if (!result.isOfflineSample && result.articles.isNotEmpty()) {
-                    enrichAuthorsInBackground(result.articles, persistCache = true)
+
+                if (!progress.isLoadingMore && !progress.isOfflineSample && mergedArticles.isNotEmpty()) {
+                    prefs.saveCachedArticles(mergedArticles)
+                    prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
+                    enrichAuthorsInBackground(mergedArticles, persistCache = true)
                 }
             }
         }
