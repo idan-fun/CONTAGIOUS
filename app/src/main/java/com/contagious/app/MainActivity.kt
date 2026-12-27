@@ -12,8 +12,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,12 +43,14 @@ import com.contagious.app.model.BUY_ME_A_TEA_URL
 import com.contagious.app.ui.ContagiousViewModel
 import com.contagious.app.ui.screens.ConfigScreen
 import com.contagious.app.ui.screens.FeedScreen
+import com.contagious.app.ui.screens.SavedScreen
 import com.contagious.app.ui.theme.ContagiousColors
 import com.contagious.app.ui.theme.ContagiousTheme
 import kotlinx.coroutines.launch
 
 private enum class AppTab(val label: String) {
     FEED("Feed"),
+    SAVED("Saved"),
     CONFIG("Configure")
 }
 
@@ -88,6 +93,14 @@ private fun ContagiousApp(
         }
     }
 
+    val navColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = Color(0xFF04261B),
+        selectedTextColor = ContagiousColors.Emerald,
+        indicatorColor = ContagiousColors.Emerald,
+        unselectedIconColor = ContagiousColors.TextMuted,
+        unselectedTextColor = ContagiousColors.TextMuted
+    )
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = ContagiousColors.Canvas,
@@ -107,26 +120,41 @@ private fun ContagiousApp(
                     },
                     icon = { Icon(Icons.Default.Newspaper, contentDescription = "Feed") },
                     label = { Text(AppTab.FEED.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF04261B),
-                        selectedTextColor = ContagiousColors.Emerald,
-                        indicatorColor = ContagiousColors.Emerald,
-                        unselectedIconColor = ContagiousColors.TextMuted,
-                        unselectedTextColor = ContagiousColors.TextMuted
-                    )
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = currentTab == AppTab.SAVED,
+                    onClick = {
+                        if (currentTab == AppTab.CONFIG) {
+                            viewModel.onLeaveConfigScreen()
+                        }
+                        currentTab = AppTab.SAVED
+                    },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (uiState.savedArticles.isNotEmpty()) {
+                                    Badge(
+                                        containerColor = ContagiousColors.Sky,
+                                        contentColor = Color(0xFF06253A)
+                                    ) {
+                                        Text("${uiState.savedArticles.size}")
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Bookmark, contentDescription = "Saved")
+                        }
+                    },
+                    label = { Text(AppTab.SAVED.label) },
+                    colors = navColors
                 )
                 NavigationBarItem(
                     selected = currentTab == AppTab.CONFIG,
                     onClick = { currentTab = AppTab.CONFIG },
                     icon = { Icon(Icons.Default.Tune, contentDescription = "Configure") },
                     label = { Text(AppTab.CONFIG.label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF04261B),
-                        selectedTextColor = ContagiousColors.Emerald,
-                        indicatorColor = ContagiousColors.Emerald,
-                        unselectedIconColor = ContagiousColors.TextMuted,
-                        unselectedTextColor = ContagiousColors.TextMuted
-                    )
+                    colors = navColors
                 )
             }
         }
@@ -140,6 +168,19 @@ private fun ContagiousApp(
                 onOpenConfig = { currentTab = AppTab.CONFIG },
                 onOpenFullText = { article ->
                     openExternalLink(article.fullTextUrl, article.title)
+                },
+                onSaveArticle = { article ->
+                    viewModel.saveArticle(article)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Moved to Saved tab",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.unsaveArticle(article.id)
+                        }
+                    }
                 },
                 onRemoveArticle = { article ->
                     viewModel.removeArticle(article.id)
@@ -159,6 +200,35 @@ private fun ContagiousApp(
                 modifier = Modifier.padding(innerPadding)
             )
 
+            AppTab.SAVED -> SavedScreen(
+                uiState = uiState,
+                onSelectSort = { viewModel.setSortOption(it) },
+                onOpenFullText = { article ->
+                    openExternalLink(article.fullTextUrl, article.title)
+                },
+                onRemoveSaved = { article ->
+                    viewModel.unsaveArticle(article.id)
+                    scope.launch {
+                        val result = snackbarHostState.showSnackbar(
+                            message = "Removed from Saved",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Short
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.saveArticle(article)
+                        }
+                    }
+                },
+                onClearAllSaved = {
+                    viewModel.clearAllSavedArticles()
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Cleared all saved articles")
+                    }
+                },
+                onGoToFeed = { currentTab = AppTab.FEED },
+                modifier = Modifier.padding(innerPadding)
+            )
+
             AppTab.CONFIG -> ConfigScreen(
                 uiState = uiState,
                 onToggleCategory = { viewModel.toggleCategory(it) },
@@ -169,6 +239,7 @@ private fun ContagiousApp(
                 onSelectHighImpactJournals = { viewModel.selectHighImpactJournals() },
                 onClearJournals = { viewModel.clearAllJournals() },
                 onSetMaxDays = { viewModel.setMaxDaysToKeep(it) },
+                onSetFontScale = { viewModel.setFontScale(it) },
                 onRestoreRemoved = {
                     viewModel.restoreAllRemovedArticles()
                     scope.launch {

@@ -425,14 +425,14 @@
     .date-meta { color: var(--muted); }
     .article-card h3 {
       margin: 0;
-      font-size: 1.04rem;
+      font-size: calc(1.04rem * var(--reader-scale, 1));
       line-height: 1.35;
     }
     .author-pill {
       display: inline-block;
       background: var(--surface-2);
       color: var(--sky);
-      font-size: 0.8rem;
+      font-size: calc(0.8rem * var(--reader-scale, 1));
       font-weight: 600;
       padding: 4px 10px;
       border-radius: 8px;
@@ -441,7 +441,8 @@
     .article-desc {
       margin: 0;
       color: var(--text-2);
-      font-size: 0.89rem;
+      font-size: calc(0.89rem * var(--reader-scale, 1));
+      white-space: pre-line;
       display: -webkit-box;
       -webkit-line-clamp: 4;
       -webkit-box-orient: vertical;
@@ -491,6 +492,40 @@
       cursor: pointer;
     }
     .btn-remove:hover { background: rgba(244, 63, 94, 0.25); }
+    .article-desc strong { color: var(--text); font-weight: 800; }
+    .view-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .view-tabs .chip-btn { min-height: 44px; }
+    .tab-count {
+      display: inline-block;
+      min-width: 1.5em;
+      margin-inline-start: 6px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--sky);
+      color: #06253a;
+      font-size: 0.75rem;
+      text-align: center;
+    }
+    .btn-save {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: #0c2a3e;
+      color: var(--sky);
+      cursor: pointer;
+    }
+    .btn-save:hover { background: #11384f; }
+    .btn-save:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
+    .font-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .btn-top {
       flex: none;
       display: inline-grid;
@@ -703,15 +738,15 @@
         <span class="eyebrow">Android Research Feed · Open Source</span>
         <h1>Track the Latest Infectious Diseases Studies — Straight from Top Journals</h1>
         <p>
-          <strong>CONTAGIOUS</strong> is an Android phone application that pulls newly published infectious diseases research from 16 leading medical and microbiology journals — complete with journal logos, first author, full-text links, descending sort by Publish Date or Impact Factor, custom category &amp; journal filters, retention limits, and one-tap article removal.
+          <strong>CONTAGIOUS</strong> is an Android phone application that pulls newly published infectious diseases research from 23 leading medical and microbiology journals (impact factor 3+) — complete with journal logos, first author, full-text links, descending sort by Publish Date or Impact Factor, custom category &amp; journal filters, retention limits, and one-tap article removal.
         </p>
         <div class="cta-row" id="download">
-          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.0.1)</a>
+          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.1.0)</a>
           <a class="btn btn-secondary" href="#live-feed">Try Live Interactive Feed</a>
           <a class="btn btn-gold" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">🍵 Buy Me a Tea</a>
         </div>
         <p class="apk-meta">
-          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">f27575c1a6e91bb486ee4342afb9dc8401435d7fdc53c8520001406d94201eb4</code>
+          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">6e2c70a3638175d56d1bed4f289c603f0517ee840ce95ca7107d371f72f22d49</code>
         </p>
       </div>
       <div class="hero-visual">
@@ -747,8 +782,8 @@
           <p>Multi-select infectious diseases categories (Virology, AMR, Vaccines, Bacterial/Sepsis, HIV &amp; STIs, TB, Tropical, Mycology, Outbreaks, Diagnostics), multi-select specific journals, and set the maximum number of days to retain feed entries.</p>
         </div>
         <div class="feature-card">
-          <h3>One-Tap Full Text, Remove &amp; Back to Top</h3>
-          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, a persistent <strong>Remove</strong> button (with Undo &amp; Restore), and a compact <strong>Back to Top</strong> button that jumps you to the start of the feed (also triggered by tapping the app header or changing the sort).</p>
+          <h3>Full Text, Saved, Remove &amp; Back to Top</h3>
+          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, a <strong>Saved</strong> button that moves it to the read-later <strong>Saved</strong> tab, a persistent <strong>Remove</strong> button (with Undo &amp; Restore), and a compact <strong>Back to Top</strong> button that jumps you to the start of the feed (also triggered by tapping the app header or changing the sort).</p>
         </div>
       </div>
     </section>
@@ -757,11 +792,15 @@
       <div class="section-head">
         <div>
           <h2 id="live-feed-title" tabindex="-1">Live Interactive Feed Preview</h2>
-          <p>Fetches real recent infectious diseases articles directly from Europe PMC in your browser — try sorting, configuring journals/categories, or removing articles.</p>
+          <p>Fetches real recent infectious diseases articles directly from Europe PMC in your browser — try sorting, saving articles for later, adjusting font size, configuring journals/categories, or removing articles.</p>
         </div>
       </div>
 
       <div class="preview-shell">
+        <div class="view-tabs" role="group" aria-label="Feed views">
+          <button type="button" class="chip-btn" id="view-feed" aria-pressed="true">📰 Feed</button>
+          <button type="button" class="chip-btn" id="view-saved" aria-pressed="false">🔖 Saved<span class="tab-count" id="saved-count">0</span></button>
+        </div>
         <div class="toolbar">
           <div class="sort-group" role="group" aria-label="Sort articles">
             <button type="button" class="chip-btn" id="sort-date" aria-pressed="true">↓ Publish Date</button>
@@ -775,7 +814,7 @@
         </div>
 
         <div class="status-bar">
-          <span id="filter-summary">16 journals · 10 categories · ≤30 days</span>
+          <span id="filter-summary">23 journals · 10 categories · ≤30 days</span>
           <span id="feed-status">Loading live publications…</span>
         </div>
 
@@ -815,6 +854,21 @@
         <div class="days-row">
           <input type="range" id="max-days-range" min="1" max="365" value="30" aria-label="Maximum days to keep articles">
           <span class="days-badge" id="max-days-label">30 days</span>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <h2>Reading Font Size</h2>
+        <p>Scale article titles, authors and abstracts in the Feed and Saved views.</p>
+        <div class="days-row">
+          <input type="range" id="font-scale-range" min="85" max="140" step="5" value="100" aria-label="Reading font size percent">
+          <span class="days-badge" id="font-scale-label">100%</span>
+        </div>
+        <div class="font-presets" role="group" aria-label="Font size presets">
+          <button type="button" class="chip-btn" data-font="85">Small</button>
+          <button type="button" class="chip-btn" data-font="100">Normal</button>
+          <button type="button" class="chip-btn" data-font="115">Large</button>
+          <button type="button" class="chip-btn" data-font="130">XL</button>
         </div>
       </div>
 
@@ -884,15 +938,31 @@
       { id: "eid", name: "Emerging Infectious Diseases", code: "EID", sub: "CDC", issn: "1080-6040", eissn: "1080-6059", impactFactor: 7.2, general: false, oa: true, bg: "#0B4F6C", accent: "#22C55E" },
       { id: "plos_pathogens", name: "PLOS Pathogens", code: "PLOS", sub: "PATHOGENS", issn: "1553-7366", eissn: "1553-7374", impactFactor: 5.5, general: false, oa: true, bg: "#5B21B6", accent: "#F472B6" },
       { id: "mbio", name: "mBio", code: "mBio", sub: "ASM OPEN", issn: "2150-7511", eissn: "2150-7511", impactFactor: 5.1, general: false, oa: true, bg: "#9A3412", accent: "#FB923C" },
-      { id: "jid", name: "The Journal of Infectious Diseases", code: "JID", sub: "IDSA", issn: "0022-1899", eissn: "1537-6613", impactFactor: 5.0, general: false, oa: false, bg: "#1E40AF", accent: "#93C5FD" }
+      { id: "jid", name: "The Journal of Infectious Diseases", code: "JID", sub: "IDSA", issn: "0022-1899", eissn: "1537-6613", impactFactor: 5.0, general: false, oa: false, bg: "#1E40AF", accent: "#93C5FD" },
+      { id: "jcm", name: "Journal of Clinical Microbiology", code: "JCM", sub: "ASM", issn: "0095-1137", eissn: "1098-660X", impactFactor: 6.1, general: false, oa: false, bg: "#1D4ED8", accent: "#93C5FD" },
+      { id: "ijid", name: "International Journal of Infectious Diseases", code: "IJID", sub: "ISID", issn: "1201-9712", eissn: "1878-3511", impactFactor: 4.8, general: false, oa: true, bg: "#155E75", accent: "#67E8F9" },
+      { id: "aac", name: "Antimicrobial Agents and Chemotherapy", code: "AAC", sub: "ASM", issn: "0066-4804", eissn: "1098-6596", impactFactor: 4.1, general: false, oa: false, bg: "#3730A3", accent: "#A5B4FC" },
+      { id: "jac", name: "Journal of Antimicrobial Chemotherapy", code: "JAC", sub: "BSAC", issn: "0305-7453", eissn: "1460-2091", impactFactor: 3.9, general: false, oa: false, bg: "#064E3B", accent: "#6EE7B7" },
+      { id: "ofid", name: "Open Forum Infectious Diseases", code: "OFID", sub: "IDSA", issn: "2328-8957", eissn: "2328-8957", impactFactor: 3.8, general: false, oa: true, bg: "#0369A1", accent: "#7DD3FC" },
+      { id: "plos_ntd", name: "PLOS Neglected Tropical Diseases", code: "PNTD", sub: "PLOS", issn: "1935-2727", eissn: "1935-2735", impactFactor: 3.4, general: false, oa: true, bg: "#6D28D9", accent: "#C4B5FD" },
+      { id: "bmc_id", name: "BMC Infectious Diseases", code: "BMC ID", sub: "SPRINGER", issn: "1471-2334", eissn: "1471-2334", impactFactor: 3.4, general: false, oa: true, bg: "#1E293B", accent: "#38BDF8" }
     ];
+
+    JOURNALS.sort((a, b) => b.impactFactor - a.impactFactor);
+
+    function loadJson(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    }
 
     const state = {
       sort: "date",
       maxDays: 30,
       selectedCategories: new Set(CATEGORIES.map(c => c.id)),
       selectedJournals: new Set(JOURNALS.map(j => j.id)),
-      removedIds: new Set(JSON.parse(localStorage.getItem("contagious_removed") || "[]")),
+      removedIds: new Set(loadJson("contagious_removed", [])),
+      saved: loadJson("contagious_saved", []),
+      view: "feed",
+      fontScale: Number(localStorage.getItem("contagious_font_scale")) || 100,
       search: "",
       articles: []
     };
@@ -906,6 +976,53 @@
 
     function stripHtml(str) {
       return (str || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    function stripAbstract(str) {
+      return (str || "")
+        .replace(/<\/?(?:h[1-6]|p|div|br\s*\/?)>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+        .split("\n")
+        .map(line => line.replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    const SECTION_HEADINGS = ["Materials and Methods", "Patients and Methods", "Main Outcomes and Measures",
+      "Clinical Significance", "Trial Registration", "Study Design", "Background", "Introduction", "Objectives",
+      "Objective", "Purpose", "Aims", "Aim", "Rationale", "Importance", "Context", "Methodology", "Methods",
+      "Method", "Design", "Setting", "Participants", "Patients", "Interventions", "Intervention", "Results",
+      "Result", "Findings", "Interpretation", "Discussion", "Conclusions", "Conclusion", "Significance",
+      "Limitations", "Funding", "Summary"];
+    const SECTION_RE = new RegExp(`(?:^|(?<=\\n)|(?<=\\.\\s))(${SECTION_HEADINGS.join("|")})(?:\\s*[:.])?(?=\\s|$)`, "gi");
+
+    // Renders an abstract as text nodes with <strong> section titles (no innerHTML, XSS-safe)
+    function renderAbstract(el, text) {
+      el.replaceChildren();
+      let last = 0;
+      for (const m of text.matchAll(SECTION_RE)) {
+        const punct = /[:.]$/.test(m[0]);
+        if (!punct && m[1][0] !== m[1][0].toUpperCase()) continue;
+        if (m.index > last) el.append(text.slice(last, m.index));
+        const strong = document.createElement("strong");
+        strong.textContent = m[0];
+        el.append(strong);
+        last = m.index + m[0].length;
+      }
+      if (last < text.length) el.append(text.slice(last));
+    }
+
+    function persistSaved() {
+      localStorage.setItem("contagious_saved", JSON.stringify(state.saved));
+      document.getElementById("saved-count").textContent = state.saved.length;
+    }
+
+    function applyFontScale() {
+      document.getElementById("feed-grid").style.setProperty("--reader-scale", state.fontScale / 100);
+      const label = document.getElementById("font-scale-label");
+      if (label) label.textContent = `${state.fontScale}%`;
+      document.querySelectorAll("[data-font]").forEach(b =>
+        b.setAttribute("aria-pressed", String(Number(b.dataset.font) === state.fontScale)));
     }
 
     function classify(title, desc) {
@@ -980,7 +1097,7 @@
             seen.add(id);
 
             const title = stripHtml(item.title).replace(/\.$/, "");
-            const desc = stripHtml(item.abstractText) || `Published in ${j.name}. Open Full Text to read the article.`;
+            const desc = stripAbstract(item.abstractText) || `Published in ${j.name}. Open Full Text to read the article.`;
             const firstA = item.authorList?.author?.[0];
             const firstAuthor = firstA
               ? ([firstA.firstName, firstA.lastName].filter(Boolean).join(" ") || firstA.fullName || "Research Group")
@@ -1028,11 +1145,14 @@
       const oldest = isoDaysAgo(state.maxDays);
       const q = state.search.trim().toLowerCase();
 
-      const visible = state.articles
-        .filter(a => !state.removedIds.has(a.id))
-        .filter(a => state.selectedJournals.size === 0 || state.selectedJournals.has(a.journalId))
-        .filter(a => state.selectedCategories.size === 0 || a.categories.some(c => state.selectedCategories.has(c)))
-        .filter(a => a.date >= oldest)
+      const isSaved = state.view === "saved";
+      const savedIds = new Set(state.saved.map(a => a.id));
+      const source = isSaved ? state.saved : state.articles.filter(a => !savedIds.has(a.id));
+      const visible = source
+        .filter(a => isSaved || !state.removedIds.has(a.id))
+        .filter(a => isSaved || state.selectedJournals.size === 0 || state.selectedJournals.has(a.journalId))
+        .filter(a => isSaved || state.selectedCategories.size === 0 || a.categories.some(c => state.selectedCategories.has(c)))
+        .filter(a => isSaved || a.date >= oldest)
         .filter(a => {
           if (!q) return true;
           const j = journalById[a.journalId];
@@ -1054,13 +1174,16 @@
       if (!visible.length) {
         const empty = document.createElement("p");
         empty.style.color = "var(--muted)";
-        empty.textContent = "No matching articles for the current filters. Open Configure Feed to widen days or restore removed items.";
+        empty.textContent = isSaved
+          ? "No saved articles yet. Use the Saved button on any Feed article to keep it here for later reading."
+          : "No matching articles for the current filters. Open Configure Feed to widen days or restore removed items.";
         grid.appendChild(empty);
         return;
       }
 
       for (const a of visible) {
         const j = journalById[a.journalId];
+        if (!j) continue;
         const card = document.createElement("article");
         card.className = "article-card";
 
@@ -1110,7 +1233,7 @@
 
         const desc = document.createElement("p");
         desc.className = "article-desc";
-        desc.textContent = a.description;
+        renderAbstract(desc, a.description);
 
         const tags = document.createElement("div");
         tags.className = "cat-tags";
@@ -1139,11 +1262,30 @@
         rmBtn.className = "btn-remove";
         rmBtn.textContent = "Remove";
         rmBtn.addEventListener("click", () => {
-          state.removedIds.add(a.id);
-          localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
+          if (isSaved) {
+            state.saved = state.saved.filter(x => x.id !== a.id);
+            persistSaved();
+          } else {
+            state.removedIds.add(a.id);
+            localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
+            updateRemovedText();
+          }
           renderFeed();
-          updateRemovedText();
         });
+
+        let saveBtn = null;
+        if (!isSaved) {
+          saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "btn-save";
+          saveBtn.textContent = "Saved";
+          saveBtn.setAttribute("aria-label", `Save for later: ${a.title}`);
+          saveBtn.addEventListener("click", () => {
+            state.saved = [a, ...state.saved.filter(x => x.id !== a.id)];
+            persistSaved();
+            renderFeed();
+          });
+        }
 
         const topBtn = document.createElement("button");
         topBtn.type = "button";
@@ -1153,7 +1295,7 @@
         topBtn.innerHTML = '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14"/><path d="M12 20V9"/><path d="m7 13 5-5 5 5"/></svg>';
         topBtn.addEventListener("click", scrollFeedToTop);
 
-        footer.append(link, rmBtn, topBtn);
+        footer.append(...[link, saveBtn, rmBtn, topBtn].filter(Boolean));
         card.append(header, h3, author, desc, tags, footer);
         grid.appendChild(card);
       }
@@ -1214,6 +1356,8 @@
       const range = document.getElementById("max-days-range");
       range.value = state.maxDays;
       document.getElementById("max-days-label").textContent = `${state.maxDays} days`;
+      document.getElementById("font-scale-range").value = state.fontScale;
+      applyFontScale();
       updateRemovedText();
     }
 
@@ -1292,6 +1436,29 @@
     });
     document.getElementById("refresh-btn").addEventListener("click", fetchLiveArticles);
 
+    function setFontScale(v) {
+      state.fontScale = Math.min(140, Math.max(85, v));
+      localStorage.setItem("contagious_font_scale", String(state.fontScale));
+      document.getElementById("font-scale-range").value = state.fontScale;
+      applyFontScale();
+    }
+    document.getElementById("font-scale-range").addEventListener("input", e => setFontScale(Number(e.target.value)));
+    document.querySelectorAll("[data-font]").forEach(b =>
+      b.addEventListener("click", () => setFontScale(Number(b.dataset.font))));
+
+    const viewFeedBtn = document.getElementById("view-feed");
+    const viewSavedBtn = document.getElementById("view-saved");
+    function setView(v) {
+      state.view = v;
+      viewFeedBtn.setAttribute("aria-pressed", String(v === "feed"));
+      viewSavedBtn.setAttribute("aria-pressed", String(v === "saved"));
+      renderFeed();
+    }
+    viewFeedBtn.addEventListener("click", () => setView("feed"));
+    viewSavedBtn.addEventListener("click", () => setView("saved"));
+
+    persistSaved();
+    applyFontScale();
     fetchLiveArticles();
   </script>
 </body>

@@ -56,6 +56,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val DAY_PRESETS = listOf(7, 14, 30, 60, 90, 180, 365)
+private val FONT_PRESETS = listOf(
+    0.85f to "Small (85%)",
+    1.00f to "Normal (100%)",
+    1.15f to "Large (115%)",
+    1.30f to "XL (130%)"
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,6 +75,7 @@ fun ConfigScreen(
     onSelectHighImpactJournals: () -> Unit,
     onClearJournals: () -> Unit,
     onSetMaxDays: (Int) -> Unit,
+    onSetFontScale: (Float) -> Unit,
     onRestoreRemoved: () -> Unit,
     onApplyAndBack: () -> Unit,
     onBuyMeATea: () -> Unit,
@@ -219,6 +226,131 @@ fun ConfigScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // 1b. Reading Font Size
+            item(key = "font_size") {
+                val pct = (config.fontScale * 100f).roundToInt()
+                SectionCard(
+                    title = "Reading Font Size",
+                    subtitle = "Scale article titles, authors & abstracts in Feed and Saved tabs"
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Text scale",
+                            color = ContagiousColors.TextSecondary,
+                            fontSize = 13.5.sp
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onSetFontScale(config.fontScale - 0.05f) },
+                                enabled = config.fontScale > FeedConfig.MIN_FONT_SCALE + 0.01f
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Remove,
+                                    contentDescription = "Decrease font size",
+                                    tint = ContagiousColors.Emerald
+                                )
+                            }
+                            Surface(
+                                color = ContagiousColors.SurfaceElevated,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    text = "$pct%",
+                                    color = ContagiousColors.Emerald,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onSetFontScale(config.fontScale + 0.05f) },
+                                enabled = config.fontScale < FeedConfig.MAX_FONT_SCALE - 0.01f
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Increase font size",
+                                    tint = ContagiousColors.Emerald
+                                )
+                            }
+                        }
+                    }
+
+                    Slider(
+                        value = config.fontScale,
+                        onValueChange = { stepped ->
+                            val rounded = (stepped * 20f).roundToInt() / 20f
+                            onSetFontScale(rounded)
+                        },
+                        valueRange = FeedConfig.MIN_FONT_SCALE..FeedConfig.MAX_FONT_SCALE,
+                        colors = SliderDefaults.colors(
+                            thumbColor = ContagiousColors.Emerald,
+                            activeTrackColor = ContagiousColors.Emerald,
+                            inactiveTrackColor = ContagiousColors.SurfaceBorder
+                        )
+                    )
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FONT_PRESETS.forEach { (scale, label) ->
+                            val selected = kotlin.math.abs(config.fontScale - scale) < 0.03f
+                            Surface(
+                                color = if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSetFontScale(scale) }
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = ContagiousColors.SurfaceElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "Preview Article Title",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = (16.5f * config.fontScale).sp,
+                                lineHeight = (22f * config.fontScale).sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = com.contagious.app.ui.components.buildFormattedAbstract(
+                                    "Background: Sample abstract preview at $pct% scale."
+                                ),
+                                color = ContagiousColors.TextSecondary,
+                                fontSize = (13.5f * config.fontScale).sp,
+                                lineHeight = (20f * config.fontScale).sp
+                            )
                         }
                     }
                 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
@@ -36,18 +37,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
+import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.ui.theme.ContagiousColors
 import java.util.Locale
@@ -59,6 +65,8 @@ fun ArticleCard(
     onOpenFullText: (Article) -> Unit,
     onRemove: (Article) -> Unit,
     onScrollToTop: () -> Unit,
+    onSave: ((Article) -> Unit)? = null,
+    fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -155,8 +163,8 @@ fun ArticleCard(
             Text(
                 text = article.title,
                 color = ContagiousColors.TextPrimary,
-                fontSize = 16.5.sp,
-                lineHeight = 22.sp,
+                fontSize = (16.5f * fontScale).sp,
+                lineHeight = (22f * fontScale).sp,
                 fontWeight = FontWeight.Bold
             )
 
@@ -180,7 +188,7 @@ fun ArticleCard(
                 Text(
                     text = "First author: ${article.firstAuthor}",
                     color = ContagiousColors.TextSecondary,
-                    fontSize = 12.sp,
+                    fontSize = (12f * fontScale).sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -189,12 +197,15 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Description / Abstract
+            // Description / Abstract with bold section titles
+            val formattedDescription: AnnotatedString = remember(article.description) {
+                buildFormattedAbstract(article.description)
+            }
             Text(
-                text = article.description,
+                text = formattedDescription,
                 color = ContagiousColors.TextSecondary,
-                fontSize = 13.5.sp,
-                lineHeight = 20.sp,
+                fontSize = (13.5f * fontScale).sp,
+                lineHeight = (20f * fontScale).sp,
                 maxLines = if (expanded) Int.MAX_VALUE else 4,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable { expanded = !expanded }
@@ -203,7 +214,7 @@ fun ArticleCard(
                 Text(
                     text = if (expanded) "Show less" else "Read full summary",
                     color = ContagiousColors.Emerald,
-                    fontSize = 12.sp,
+                    fontSize = (12f * fontScale).sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .padding(top = 4.dp)
@@ -239,10 +250,10 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Action row: Full Text link + Remove button
+            // Action row: Full Text link + Saved (when in Feed) + Remove + Back to Top
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
@@ -253,19 +264,48 @@ fun ArticleCard(
                         containerColor = ContagiousColors.Emerald,
                         contentColor = Color(0xFF04261B)
                     ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = "Full Text",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
+                }
+
+                if (onSave != null) {
+                    OutlinedButton(
+                        onClick = { onSave(article) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0xFF0C2A3E),
+                            contentColor = ContagiousColors.Sky
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BookmarkBorder,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Saved",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 OutlinedButton(
@@ -276,18 +316,20 @@ fun ArticleCard(
                         containerColor = ContagiousColors.CrimsonSoft.copy(alpha = 0.45f),
                         contentColor = Color(0xFFFDA4AF)
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Remove",
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
 
@@ -315,6 +357,24 @@ fun ArticleCard(
                     )
                 }
             }
+        }
+    }
+}
+
+fun buildFormattedAbstract(text: String): AnnotatedString {
+    val ranges = FeedEngine.findAbstractSectionRanges(text)
+    if (ranges.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        ranges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    color = ContagiousColors.TextPrimary
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
         }
     }
 }

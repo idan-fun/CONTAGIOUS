@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -32,6 +33,9 @@ class PreferencesRepository(private val context: Context) {
         val MAX_DAYS_TO_KEEP = intPreferencesKey("max_days_to_keep")
         val SORT_OPTION = stringPreferencesKey("sort_option")
         val REMOVED_ARTICLE_IDS = stringSetPreferencesKey("removed_article_ids")
+        val SAVED_ARTICLE_IDS = stringSetPreferencesKey("saved_article_ids")
+        val SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
+        val FONT_SCALE = floatPreferencesKey("font_scale")
         val CACHED_ARTICLES_JSON = stringPreferencesKey("cached_articles_json")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
@@ -58,14 +62,24 @@ class PreferencesRepository(private val context: Context) {
         }.getOrDefault(SortOption.PUBLISH_DATE_DESC)
 
         val removedIds = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
+        val savedIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
+        val fontScale = (prefs[Keys.FONT_SCALE] ?: FeedConfig.DEFAULT_FONT_SCALE)
+            .coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
 
         FeedConfig(
             selectedCategoryIds = categories,
             selectedJournalIds = journals,
             maxDaysToKeep = maxDays,
             sortOption = sortOption,
-            removedArticleIds = removedIds
+            removedArticleIds = removedIds,
+            savedArticleIds = savedIds,
+            fontScale = fontScale
         )
+    }
+
+    val savedArticlesFlow: Flow<List<Article>> = context.contagiousDataStore.data.map { prefs ->
+        val raw = prefs[Keys.SAVED_ARTICLES_JSON] ?: return@map emptyList()
+        runCatching { json.decodeFromString<List<Article>>(raw) }.getOrDefault(emptyList())
     }
 
     suspend fun loadCachedArticles(): List<Article> {
@@ -100,6 +114,13 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateFontScale(scale: Float) {
+        val clamped = scale.coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.FONT_SCALE] = clamped
+        }
+    }
+
     suspend fun updateSortOption(option: SortOption) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.SORT_OPTION] = option.name
@@ -123,6 +144,39 @@ class PreferencesRepository(private val context: Context) {
     suspend fun restoreAllRemovedArticles() {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.REMOVED_ARTICLE_IDS] = emptySet()
+        }
+    }
+
+    suspend fun saveArticle(article: Article) {
+        context.contagiousDataStore.edit { prefs ->
+            val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
+            prefs[Keys.SAVED_ARTICLE_IDS] = currentIds + article.id
+
+            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
+                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
+                .orEmpty()
+            val updatedList = listOf(article) + currentList.filterNot { it.id == article.id }
+            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
+        }
+    }
+
+    suspend fun unsaveArticle(articleId: String) {
+        context.contagiousDataStore.edit { prefs ->
+            val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
+            prefs[Keys.SAVED_ARTICLE_IDS] = currentIds - articleId
+
+            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
+                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
+                .orEmpty()
+            val updatedList = currentList.filterNot { it.id == articleId }
+            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
+        }
+    }
+
+    suspend fun clearAllSavedArticles() {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.SAVED_ARTICLE_IDS] = emptySet()
+            prefs[Keys.SAVED_ARTICLES_JSON] = "[]"
         }
     }
 }

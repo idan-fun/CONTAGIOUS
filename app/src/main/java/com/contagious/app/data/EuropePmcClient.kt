@@ -174,7 +174,7 @@ class EuropePmcClient(
     }
 
     private fun mapToArticle(item: EpmcArticleDto): Article? {
-        val cleanTitle = cleanMarkup(item.title).trim().trimEnd('.')
+        val cleanTitle = cleanMarkup(item.title).replace('\n', ' ').trim().trimEnd('.')
         if (cleanTitle.isBlank()) return null
 
         val journalDto = item.journalInfo?.journal
@@ -280,6 +280,7 @@ class EuropePmcClient(
     internal fun cleanMarkup(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw
+            .replace(Regex("</?(?:h[1-6]|p|div|br\\s*/?)>", RegexOption.IGNORE_CASE), "\n")
             .replace(HTML_TAG_REGEX, " ")
             .replace("&amp;", "&")
             .replace("&lt;", "<")
@@ -287,8 +288,10 @@ class EuropePmcClient(
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&nbsp;", " ")
-            .replace(MULTI_SPACE_REGEX, " ")
-            .trim()
+            .lines()
+            .map { it.replace(MULTI_SPACE_REGEX, " ").trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
     }
 }
 

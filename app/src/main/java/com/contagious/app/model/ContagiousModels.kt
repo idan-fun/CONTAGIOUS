@@ -60,12 +60,17 @@ data class FeedConfig(
     val selectedJournalIds: Set<String> = ContagiousCatalog.defaultJournalIds,
     val maxDaysToKeep: Int = DEFAULT_MAX_DAYS,
     val sortOption: SortOption = SortOption.PUBLISH_DATE_DESC,
-    val removedArticleIds: Set<String> = emptySet()
+    val removedArticleIds: Set<String> = emptySet(),
+    val savedArticleIds: Set<String> = emptySet(),
+    val fontScale: Float = DEFAULT_FONT_SCALE
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
         const val MIN_DAYS = 1
         const val MAX_DAYS = 365
+        const val DEFAULT_FONT_SCALE = 1.0f
+        const val MIN_FONT_SCALE = 0.85f
+        const val MAX_FONT_SCALE = 1.40f
     }
 }
 
@@ -411,6 +416,20 @@ object ContagiousCatalog {
             accentColorHex = 0xFF22C55E
         ),
         ScientificJournal(
+            id = "jcm",
+            name = "Journal of Clinical Microbiology",
+            shortCode = "JCM",
+            mastheadSubtitle = "ASM JOURNALS",
+            publisher = "ASM",
+            issn = "0095-1137",
+            eIssn = "1098-660X",
+            impactFactor = 6.1,
+            isGeneralMedicine = false,
+            isOpenAccess = false,
+            primaryColorHex = 0xFF1D4ED8,
+            accentColorHex = 0xFF93C5FD
+        ),
+        ScientificJournal(
             id = "plos_pathogens",
             name = "PLOS Pathogens",
             shortCode = "PLOS",
@@ -451,6 +470,90 @@ object ContagiousCatalog {
             isOpenAccess = false,
             primaryColorHex = 0xFF1E40AF,
             accentColorHex = 0xFF93C5FD
+        ),
+        ScientificJournal(
+            id = "ijid",
+            name = "International Journal of Infectious Diseases",
+            shortCode = "IJID",
+            mastheadSubtitle = "ISID",
+            publisher = "Elsevier",
+            issn = "1201-9712",
+            eIssn = "1878-3511",
+            impactFactor = 4.8,
+            isGeneralMedicine = false,
+            isOpenAccess = true,
+            primaryColorHex = 0xFF155E75,
+            accentColorHex = 0xFF67E8F9
+        ),
+        ScientificJournal(
+            id = "aac",
+            name = "Antimicrobial Agents and Chemotherapy",
+            shortCode = "AAC",
+            mastheadSubtitle = "ASM JOURNALS",
+            publisher = "ASM",
+            issn = "0066-4804",
+            eIssn = "1098-6596",
+            impactFactor = 4.1,
+            isGeneralMedicine = false,
+            isOpenAccess = false,
+            primaryColorHex = 0xFF3730A3,
+            accentColorHex = 0xFFA5B4FC
+        ),
+        ScientificJournal(
+            id = "jac",
+            name = "Journal of Antimicrobial Chemotherapy",
+            shortCode = "JAC",
+            mastheadSubtitle = "BSAC / OUP",
+            publisher = "Oxford Univ. Press",
+            issn = "0305-7453",
+            eIssn = "1460-2091",
+            impactFactor = 3.9,
+            isGeneralMedicine = false,
+            isOpenAccess = false,
+            primaryColorHex = 0xFF064E3B,
+            accentColorHex = 0xFF6EE7B7
+        ),
+        ScientificJournal(
+            id = "ofid",
+            name = "Open Forum Infectious Diseases",
+            shortCode = "OFID",
+            mastheadSubtitle = "IDSA / OUP",
+            publisher = "Oxford Univ. Press",
+            issn = "2328-8957",
+            eIssn = "2328-8957",
+            impactFactor = 3.8,
+            isGeneralMedicine = false,
+            isOpenAccess = true,
+            primaryColorHex = 0xFF0369A1,
+            accentColorHex = 0xFF7DD3FC
+        ),
+        ScientificJournal(
+            id = "plos_ntd",
+            name = "PLOS Neglected Tropical Diseases",
+            shortCode = "PNTD",
+            mastheadSubtitle = "PLOS NTD",
+            publisher = "PLOS",
+            issn = "1935-2727",
+            eIssn = "1935-2735",
+            impactFactor = 3.4,
+            isGeneralMedicine = false,
+            isOpenAccess = true,
+            primaryColorHex = 0xFF6D28D9,
+            accentColorHex = 0xFFC4B5FD
+        ),
+        ScientificJournal(
+            id = "bmc_id",
+            name = "BMC Infectious Diseases",
+            shortCode = "BMC ID",
+            mastheadSubtitle = "SPRINGER NATURE",
+            publisher = "Springer Nature",
+            issn = "1471-2334",
+            eIssn = "1471-2334",
+            impactFactor = 3.4,
+            isGeneralMedicine = false,
+            isOpenAccess = true,
+            primaryColorHex = 0xFF1E293B,
+            accentColorHex = 0xFF38BDF8
         )
     )
 
@@ -527,6 +630,7 @@ object FeedEngine {
 
         val filtered = articles.asSequence()
             .filter { it.id !in config.removedArticleIds }
+            .filter { it.id !in config.savedArticleIds }
             .filter { config.selectedJournalIds.isEmpty() || it.journalId in config.selectedJournalIds }
             .filter { article ->
                 config.selectedCategoryIds.isEmpty() ||
@@ -572,5 +676,71 @@ object FeedEngine {
             days < 30L -> "${days / 7}w ago"
             else -> publishedDateIso
         }
+    }
+
+    private val ABSTRACT_SECTION_HEADINGS = listOf(
+        "Materials and Methods",
+        "Patients and Methods",
+        "Main Outcomes and Measures",
+        "Clinical Significance",
+        "Trial Registration",
+        "Study Design",
+        "Background",
+        "Introduction",
+        "Objectives",
+        "Objective",
+        "Purpose",
+        "Aims",
+        "Aim",
+        "Rationale",
+        "Importance",
+        "Context",
+        "Methodology",
+        "Methods",
+        "Method",
+        "Design",
+        "Setting",
+        "Participants",
+        "Patients",
+        "Interventions",
+        "Intervention",
+        "Results",
+        "Result",
+        "Findings",
+        "Interpretation",
+        "Discussion",
+        "Conclusions",
+        "Conclusion",
+        "Significance",
+        "Limitations",
+        "Funding",
+        "Summary"
+    )
+
+    private val ABSTRACT_SECTION_REGEX: Regex = run {
+        val joined = ABSTRACT_SECTION_HEADINGS.joinToString("|") { Regex.escape(it) }
+        Regex(
+            "(?:^|(?<=\\n)|(?<=\\.\\s))($joined)(?:\\s*[:.])?(?=\\s|$)",
+            setOf(RegexOption.IGNORE_CASE)
+        )
+    }
+
+    /**
+     * Returns character ranges of biomedical abstract section titles (e.g. Background, Methods,
+     * Results, Conclusions) so the UI can highlight them in bold.
+     */
+    fun findAbstractSectionRanges(text: String): List<IntRange> {
+        if (text.isBlank()) return emptyList()
+        return ABSTRACT_SECTION_REGEX.findAll(text).mapNotNull { match ->
+            val matchedText = match.value
+            val hasPunctuation = matchedText.endsWith(":") || matchedText.endsWith(".")
+            val headingGroup = match.groups[1]?.value ?: return@mapNotNull null
+            // If there's no colon/period, require the heading to start with an uppercase letter
+            // so lowercase prose words like "results" mid-sentence aren't bolded.
+            if (!hasPunctuation && headingGroup.firstOrNull()?.isUpperCase() != true) {
+                return@mapNotNull null
+            }
+            match.range
+        }.toList()
     }
 }

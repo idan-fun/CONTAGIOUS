@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 data class ContagiousUiState(
     val config: FeedConfig = FeedConfig(),
     val visibleArticles: List<Article> = emptyList(),
+    val savedArticles: List<Article> = emptyList(),
     val totalFetchedCount: Int = 0,
     val searchQuery: String = "",
     val isLoading: Boolean = true,
@@ -35,6 +36,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private val client = EuropePmcClient()
 
     private val _rawArticles = MutableStateFlow<List<Article>>(emptyList())
+    private val _savedArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _uiState = MutableStateFlow(ContagiousUiState())
     val uiState: StateFlow<ContagiousUiState> = _uiState.asStateFlow()
 
@@ -47,12 +49,30 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             if (cached.isNotEmpty()) {
                 _rawArticles.value = cached
             }
+            val initialSaved = prefs.savedArticlesFlow.first()
+            _savedArticles.value = initialSaved
             val initialConfig = prefs.configFlow.first()
-            applyState(config = initialConfig, articles = _rawArticles.value)
+            applyState(config = initialConfig, articles = _rawArticles.value, saved = initialSaved)
             refreshFeed(force = true)
 
-            prefs.configFlow.collect { latestConfig ->
-                applyState(config = latestConfig, articles = _rawArticles.value)
+            launch {
+                prefs.configFlow.collect { latestConfig ->
+                    applyState(
+                        config = latestConfig,
+                        articles = _rawArticles.value,
+                        saved = _savedArticles.value
+                    )
+                }
+            }
+            launch {
+                prefs.savedArticlesFlow.collect { latestSaved ->
+                    _savedArticles.value = latestSaved
+                    applyState(
+                        config = _uiState.value.config,
+                        articles = _rawArticles.value,
+                        saved = latestSaved
+                    )
+                }
             }
         }
     }
@@ -63,9 +83,25 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         return "$j|$c|${config.maxDaysToKeep}"
     }
 
+    private fun sortArticles(list: List<Article>, sortOption: SortOption): List<Article> {
+        return when (sortOption) {
+            SortOption.PUBLISH_DATE_DESC -> list.sortedWith(
+                compareByDescending<Article> { it.publishedDateIso }
+                    .thenByDescending { it.impactFactor }
+                    .thenBy { it.title }
+            )
+            SortOption.IMPACT_FACTOR_DESC -> list.sortedWith(
+                compareByDescending<Article> { it.impactFactor }
+                    .thenByDescending { it.publishedDateIso }
+                    .thenBy { it.title }
+            )
+        }
+    }
+
     private fun applyState(
         config: FeedConfig = _uiState.value.config,
         articles: List<Article> = _rawArticles.value,
+        saved: List<Article> = _savedArticles.value,
         searchQuery: String = _uiState.value.searchQuery
     ) {
         val processed = FeedEngine.processFeed(
@@ -73,10 +109,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             config = config,
             searchQuery = searchQuery
         )
+        val sortedSaved = sortArticles(saved, config.sortOption)
         _uiState.update {
             it.copy(
                 config = config,
                 visibleArticles = processed,
+                savedArticles = sortedSaved,
                 totalFetchedCount = articles.size,
                 searchQuery = searchQuery
             )
@@ -200,6 +238,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun setFontScale(scale: Float) {
+        val clamped = scale.coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
+        viewModelScope.launch {
+            prefs.updateFontScale(clamped)
+        }
+    }
+
     fun removeArticle(articleId: String) {
         viewModelScope.launch {
             prefs.removeArticle(articleId)
@@ -215,6 +260,24 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     fun restoreAllRemovedArticles() {
         viewModelScope.launch {
             prefs.restoreAllRemovedArticles()
+        }
+    }
+
+    fun saveArticle(article: Article) {
+        viewModelScope.launch {
+            prefs.saveArticle(article)
+        }
+    }
+
+    fun unsaveArticle(articleId: String) {
+        viewModelScope.launch {
+            prefs.unsaveArticle(articleId)
+        }
+    }
+
+    fun clearAllSavedArticles() {
+        viewModelScope.launch {
+            prefs.clearAllSavedArticles()
         }
     }
 

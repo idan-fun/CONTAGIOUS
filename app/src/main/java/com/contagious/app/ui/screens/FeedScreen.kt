@@ -72,6 +72,7 @@ fun FeedScreen(
     onSearchChange: (String) -> Unit,
     onOpenConfig: () -> Unit,
     onOpenFullText: (Article) -> Unit,
+    onSaveArticle: (Article) -> Unit,
     onRemoveArticle: (Article) -> Unit,
     onBuyMeATea: () -> Unit,
     onRestoreRemoved: () -> Unit,

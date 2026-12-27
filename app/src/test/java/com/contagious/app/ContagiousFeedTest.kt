@@ -204,4 +204,25 @@ class ContagiousFeedTest {
         assertNotNull(matched)
         assertEquals("lancet", matched?.id)
     }
+
+    @Test
+    fun `excludes saved articles from main feed`() {
+        val config = FeedConfig(maxDaysToKeep = 30, savedArticleIds = setOf("a3"))
+        val result = FeedEngine.processFeed(sampleArticles, config, today = today)
+        assertEquals(listOf("a1", "a2"), result.map { it.id })
+    }
+
+    @Test
+    fun `matches OFID and JAC by ISSN`() {
+        assertEquals("ofid", ContagiousCatalog.matchJournal("2328-8957", null, null)?.id)
+        assertEquals("jac", ContagiousCatalog.matchJournal(null, "1460-2091", null)?.id)
+        assertTrue(ContagiousCatalog.journals.all { it.impactFactor >= 3.0 })
+    }
+
+    @Test
+    fun `finds abstract section headings for bolding`() {
+        val text = "Background: Influenza burden.\nMethods We enrolled patients. Results: Our results showed benefit. Conclusions: Effective."
+        val headings = FeedEngine.findAbstractSectionRanges(text).map { text.substring(it.first, it.last + 1) }
+        assertEquals(listOf("Background:", "Methods", "Results:", "Conclusions:"), headings)
+    }
 }
