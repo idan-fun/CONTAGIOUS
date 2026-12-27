@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +24,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.ScientificJournal
@@ -37,7 +42,8 @@ import kotlin.math.sin
 
 /**
  * Publisher-authentic mini masthead emblems modeled after each journal's real-world visual
- * identity (Lancet, NEJM, JAMA, Nature, Cell Press, PLOS, Oxford/IDSA, CDC, ECDC, ASM, BMC).
+ * identity. Uses font-scale-independent sizing and zero font padding so emblems stay razor-sharp
+ * and never clip at 44-48dp regardless of device font scaling.
  */
 @Composable
 fun JournalLogoBadge(
@@ -54,44 +60,46 @@ fun JournalLogoBadge(
 
     when (id) {
         "lancet" -> LancetEmblem(
-            eyebrow = "THE",
-            wordmark = "LANCET",
-            primary = Color(0xFF00539B),
-            accent = Color(0xFFE35205),
+            topText = "THE",
+            mainText = "LANCET",
+            subText = null,
+            bgColor = Color(0xFFE35205),
+            topRuleColor = Color.White.copy(alpha = 0.85f),
+            subColor = Color.White,
             size = size,
             modifier = baseModifier
         )
         "lancet_id" -> LancetEmblem(
-            eyebrow = "THE LANCET",
-            wordmark = "Infect Dis",
-            primary = Color(0xFF7A1C1C),
-            accent = Color(0xFFF59E0B),
+            topText = "THE LANCET",
+            mainText = "ID",
+            subText = "INFECT DIS",
+            bgColor = Color(0xFF8C1D40),
+            topRuleColor = Color(0xFFE35205),
+            subColor = Color(0xFFFDE68A),
             size = size,
-            modifier = baseModifier,
-            inverted = true
+            modifier = baseModifier
         )
         "lancet_microbe" -> LancetEmblem(
-            eyebrow = "THE LANCET",
-            wordmark = "Microbe",
-            primary = Color(0xFF006B4F),
-            accent = Color(0xFF34D399),
+            topText = "THE LANCET",
+            mainText = "Microbe",
+            subText = null,
+            bgColor = Color(0xFF006B54),
+            topRuleColor = Color(0xFF34D399),
+            subColor = Color(0xFFA7F3D0),
             size = size,
-            modifier = baseModifier,
-            inverted = true
+            modifier = baseModifier
         )
         "nejm" -> NejmEmblem(size = size, modifier = baseModifier)
         "jama" -> JamaEmblem(size = size, modifier = baseModifier)
         "nat_med" -> NaturePortfolioEmblem(
             subTitle = "medicine",
-            bandColor = Color(0xFFE11D48),
-            bgColor = Color(0xFF151922),
+            accentColor = Color(0xFFC4161C),
             size = size,
             modifier = baseModifier
         )
         "nat_micro" -> NaturePortfolioEmblem(
             subTitle = "micro",
-            bandColor = Color(0xFF0D9488),
-            bgColor = Color(0xFF122638),
+            accentColor = Color(0xFF0D9488),
             size = size,
             modifier = baseModifier
         )
@@ -100,15 +108,17 @@ fun JournalLogoBadge(
         "eurosurveillance" -> EcdcEuroSurveillanceEmblem(size = size, modifier = baseModifier)
         "plos_pathogens" -> PlosEmblem(
             subCode = "PATH",
-            stripeColor = Color(0xFF5B21B6),
-            accentColor = Color(0xFFDB2777),
+            stripeTop = Color(0xFF6D28D9),
+            stripeBottom = Color(0xFFDB2777),
+            subColor = Color(0xFF6D28D9),
             size = size,
             modifier = baseModifier
         )
         "plos_ntd" -> PlosEmblem(
             subCode = "NTD",
-            stripeColor = Color(0xFF6D28D9),
-            accentColor = Color(0xFF9333EA),
+            stripeTop = Color(0xFF5B21B6),
+            stripeBottom = Color(0xFF0EA5E9),
+            subColor = Color(0xFF5B21B6),
             size = size,
             modifier = baseModifier
         )
@@ -117,7 +127,6 @@ fun JournalLogoBadge(
             code = journal?.shortCode ?: fallbackTitle.take(3).uppercase(),
             primary = Color(journal?.primaryColorHex ?: 0xFF1D4ED8),
             accent = Color(journal?.accentColorHex ?: 0xFF93C5FD),
-            isOpen = journal?.isOpenAccess == true,
             size = size,
             modifier = baseModifier
         )
@@ -137,11 +146,11 @@ fun JournalLogoBadge(
             size = size,
             modifier = baseModifier
         )
-        "ijid" -> TopWhiteBandEmblem(
+        "ijid" -> TopBandEmblem(
             code = "IJID",
-            subtitle = "ISID",
-            primary = Color(0xFF155E75),
-            accent = Color(0xFF38BDF8),
+            topLabel = "ISID",
+            primary = Color(0xFF0E4D64),
+            bandColor = Color(0xFF38BDF8),
             size = size,
             modifier = baseModifier
         )
@@ -154,505 +163,539 @@ fun JournalLogoBadge(
     }
 }
 
-/** White cover with Lancet-style navy/specialty frame and double rule (or inverted specialty). */
+@Composable
+private fun fixedSp(dpValue: Float): TextUnit {
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(0.5f)
+    return (dpValue / fontScale).sp
+}
+
+@Composable
+private fun BadgeText(
+    text: String,
+    color: Color,
+    dpSize: Float,
+    fontWeight: FontWeight = FontWeight.Bold,
+    fontFamily: FontFamily = FontFamily.SansSerif,
+    letterSpacing: TextUnit = 0.sp,
+    modifier: Modifier = Modifier
+) {
+    val spSize = fixedSp(dpSize)
+    Text(
+        text = text,
+        color = color,
+        style = TextStyle(
+            fontSize = spSize,
+            lineHeight = spSize * 1.05f,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            letterSpacing = letterSpacing,
+            textAlign = TextAlign.Center,
+            platformStyle = PlatformTextStyle(includeFontPadding = false)
+        ),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        modifier = modifier
+    )
+}
+
+/**
+ * The Lancet family: solid iconic Lancet Orange (#E35205), Burgundy (#8C1D40) for Lancet ID,
+ * or Deep Emerald (#006B54) for Lancet Microbe, with classic white serif masthead.
+ */
 @Composable
 private fun LancetEmblem(
-    eyebrow: String,
-    wordmark: String,
-    primary: Color,
-    accent: Color,
+    topText: String,
+    mainText: String,
+    subText: String?,
+    bgColor: Color,
+    topRuleColor: Color,
+    subColor: Color,
     size: Dp,
-    modifier: Modifier = Modifier,
-    inverted: Boolean = false
+    modifier: Modifier = Modifier
 ) {
-    val bg = if (inverted) primary else Color(0xFFFDFDFD)
-    val fg = if (inverted) Color.White else primary
-    val borderColor = if (inverted) accent.copy(alpha = 0.7f) else primary
-
+    val s = size.value
     Box(
         modifier = modifier
-            .background(bg)
-            .border(width = (size.value * 0.055f).dp.coerceAtLeast(1.5.dp), color = borderColor, shape = RoundedCornerShape(10.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 3.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = eyebrow,
-                color = if (inverted) Color.White.copy(alpha = 0.85f) else primary.copy(alpha = 0.85f),
-                fontSize = (size.value * 0.11f).coerceAtLeast(5f).sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Serif,
-                letterSpacing = 0.5.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
-            Spacer(modifier = Modifier.height(1.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .height(1.5.dp)
-                    .background(accent)
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = wordmark,
-                color = fg,
-                fontSize = when {
-                    wordmark.length >= 9 -> (size.value * 0.16f).sp
-                    wordmark.length >= 7 -> (size.value * 0.18f).sp
-                    else -> (size.value * 0.21f).sp
-                },
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = FontFamily.Serif,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
-            Spacer(modifier = Modifier.height(1.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .height(1.dp)
-                    .background(accent.copy(alpha = 0.7f))
-            )
-        }
-    }
-}
-
-/** Iconic NEJM cream/parchment masthead with crimson double rules and serif wordmark. */
-@Composable
-private fun NejmEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val crimson = Color(0xFF8C1D40)
-    val parchment = Color(0xFFFAF6EE)
-    Box(
-        modifier = modifier
-            .background(parchment)
-            .border(1.dp, crimson.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 3.dp, vertical = 5.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(modifier = Modifier.fillMaxWidth(0.84f).height(2.dp).background(crimson))
-            Spacer(modifier = Modifier.height(1.5.dp))
-            Box(modifier = Modifier.fillMaxWidth(0.84f).height(0.8.dp).background(crimson.copy(alpha = 0.7f)))
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "NEJM",
-                color = crimson,
-                fontSize = (size.value * 0.28f).sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Serif,
-                letterSpacing = 0.3.sp,
-                maxLines = 1,
-                softWrap = false
-            )
-            Spacer(modifier = Modifier.height(1.5.dp))
-            Box(modifier = Modifier.fillMaxWidth(0.84f).height(0.8.dp).background(crimson.copy(alpha = 0.7f)))
-            Spacer(modifier = Modifier.height(1.5.dp))
-            Box(modifier = Modifier.fillMaxWidth(0.84f).height(2.dp).background(crimson))
-        }
-    }
-}
-
-/** Bold JAMA white masthead with heavy dark top rule and AMA crimson bottom bar. */
-@Composable
-private fun JamaEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val ink = Color(0xFF141C2B)
-    val red = Color(0xFFC8102E)
-    Box(
-        modifier = modifier
-            .background(Color.White)
-            .border(1.dp, Color(0xFFD1D5DB), RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(10.dp))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((size.value * 0.14f).dp)
-                .background(ink)
+                .height((s * 0.08f).dp)
+                .background(topRuleColor)
                 .align(Alignment.TopCenter)
         )
-        Text(
-            text = "JAMA",
-            color = ink,
-            fontSize = (size.value * 0.30f).sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Serif,
-            letterSpacing = (-0.5).sp,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.align(Alignment.Center)
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = (s * 0.11f).dp, bottom = (s * 0.07f).dp, start = 2.dp, end = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BadgeText(
+                text = topText,
+                color = Color.White.copy(alpha = 0.88f),
+                dpSize = if (topText.length <= 3) s * 0.135f else s * 0.115f,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 0.4.sp
+            )
+            Spacer(modifier = Modifier.height((s * 0.03f).dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.45f))
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            BadgeText(
+                text = mainText,
+                color = Color.White,
+                dpSize = when {
+                    mainText.length <= 2 -> s * 0.34f
+                    mainText.length <= 6 -> s * 0.205f
+                    else -> s * 0.185f
+                },
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = if (mainText.length <= 2) 0.5.sp else 0.sp
+            )
+            if (subText != null) {
+                Spacer(modifier = Modifier.height((s * 0.02f).dp))
+                BadgeText(
+                    text = subText,
+                    color = subColor,
+                    dpSize = s * 0.105f,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.3.sp
+                )
+            }
+        }
+    }
+}
+
+/** NEJM: classic cream-white print cover, crimson top bar, bold black serif NEJM, thin crimson rule. */
+@Composable
+private fun NejmEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Box(
+        modifier = modifier
+            .background(Color(0xFFFBF9F5))
+            .border(1.dp, Color(0xFFB31B1B).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((size.value * 0.14f).dp)
-                .background(red)
+                .height((s * 0.15f).dp)
+                .background(Color(0xFFB31B1B))
+                .align(Alignment.TopCenter)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = (s * 0.16f).dp, bottom = (s * 0.08f).dp, start = 2.dp, end = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BadgeText(
+                text = "NEJM",
+                color = Color(0xFF141414),
+                dpSize = s * 0.255f,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 0.2.sp
+            )
+            Spacer(modifier = Modifier.height((s * 0.06f).dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.72f)
+                    .height(1.5.dp)
+                    .background(Color(0xFFB31B1B))
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            BadgeText(
+                text = "EST. 1812",
+                color = Color(0xFF57534E),
+                dpSize = s * 0.105f,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 0.3.sp
+            )
+        }
+    }
+}
+
+/** JAMA: pure black square, crisp white serif JAMA, signature crimson bottom bar. */
+@Composable
+private fun JamaEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Box(
+        modifier = modifier
+            .background(Color(0xFF0A0A0B))
+            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = (s * 0.12f).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BadgeText(
+                text = "JAMA",
+                color = Color.White,
+                dpSize = s * 0.265f,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 0.4.sp
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((s * 0.14f).dp)
+                .background(Color(0xFFC8102E))
                 .align(Alignment.BottomCenter)
         )
     }
 }
 
-/** Nature Portfolio masthead: colored top banner with lowercase serif "nature" + subtitle. */
+/** Nature Portfolio: white cover with iconic Nature Red top band ("nature") + clean specialty subtitle. */
 @Composable
 private fun NaturePortfolioEmblem(
     subTitle: String,
-    bandColor: Color,
-    bgColor: Color,
-    size: Dp,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .background(bgColor)
-            .border(1.dp, bandColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.46f)
-                    .background(bandColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "nature",
-                    color = Color.White,
-                    fontSize = (size.value * 0.22f).sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif,
-                    letterSpacing = (-0.3).sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.54f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = subTitle,
-                    color = Color.White.copy(alpha = 0.94f),
-                    fontSize = (size.value * 0.18f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.SansSerif,
-                    letterSpacing = (-0.2).sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
-            }
-        }
-    }
-}
-
-/** Cell Press cover style: blue spine + clean white cover + bold blue acronym. */
-@Composable
-private fun CellPressEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val cellBlue = Color(0xFF005A8D)
-    Box(
-        modifier = modifier
-            .background(Color.White)
-            .border(1.dp, cellBlue.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width((size.value * 0.18f).dp)
-                .background(cellBlue)
-                .align(Alignment.CenterStart)
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = (size.value * 0.18f).dp, end = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = "Cell",
-                color = cellBlue.copy(alpha = 0.85f),
-                fontSize = (size.value * 0.15f).sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.SansSerif,
-                maxLines = 1
-            )
-            Text(
-                text = "H&M",
-                color = cellBlue,
-                fontSize = (size.value * 0.25f).sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.SansSerif,
-                letterSpacing = (-0.4).sp,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-/** CDC Emerging Infectious Diseases emblem. */
-@Composable
-private fun CdcEidEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val cdcBlue = Color(0xFF005EAA)
-    val deepNavy = Color(0xFF073156)
-    Box(
-        modifier = modifier
-            .background(Brush.verticalGradient(listOf(cdcBlue, deepNavy)))
-            .border(1.2.dp, Color(0xFF93C5FD).copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .padding(vertical = 1.5.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "CDC",
-                    color = Color.White,
-                    fontSize = (size.value * 0.14f).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.sp,
-                    maxLines = 1
-                )
-            }
-            Text(
-                text = "EID",
-                color = Color.White,
-                fontSize = (size.value * 0.34f).sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.2.sp,
-                maxLines = 1
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((size.value * 0.10f).dp)
-                    .background(Color(0xFF22C55E))
-            )
-        }
-    }
-}
-
-/** ECDC Eurosurveillance emblem with EU-inspired ring of gold stars/dots. */
-@Composable
-private fun EcdcEuroSurveillanceEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val euBlue = Color(0xFF003399)
-    val euGold = Color(0xFFFFCC00)
-    Box(
-        modifier = modifier
-            .background(euBlue)
-            .border(1.dp, euGold.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = this.size.minDimension * 0.39f
-            val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val dotRadius = this.size.minDimension * 0.032f
-            for (i in 0 until 12) {
-                val angle = (i * 30.0) * PI / 180.0
-                drawCircle(
-                    color = euGold.copy(alpha = 0.9f),
-                    radius = dotRadius,
-                    center = Offset(
-                        x = center.x + (radius * cos(angle)).toFloat(),
-                        y = center.y + (radius * sin(angle)).toFloat()
-                    )
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "ES",
-                color = Color.White,
-                fontSize = (size.value * 0.28f).sp,
-                fontWeight = FontWeight.Black,
-                maxLines = 1
-            )
-            Text(
-                text = "ECDC",
-                color = euGold,
-                fontSize = (size.value * 0.11f).coerceAtLeast(5f).sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/** PLOS minimalist white masthead with vibrant vertical color bar. */
-@Composable
-private fun PlosEmblem(
-    subCode: String,
-    stripeColor: Color,
     accentColor: Color,
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    val s = size.value
+    Column(
         modifier = modifier
             .background(Color.White)
-            .border(1.dp, stripeColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.52f)
+                .background(Color(0xFFC4161C)),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = "nature",
+                color = Color.White,
+                dpSize = s * 0.24f,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.48f)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = subTitle,
+                color = Color(0xFF0F172A),
+                dpSize = if (subTitle.length > 6) s * 0.175f else s * 0.20f,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.SansSerif
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((s * 0.065f).dp)
+                    .background(accentColor)
+                    .align(Alignment.BottomCenter)
+            )
+        }
+    }
+}
+
+/** Cell Press (Cell Host & Microbe): iconic Cell blue square with bold white "Cell" + "H & M". */
+@Composable
+private fun CellPressEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Box(
+        modifier = modifier
+            .background(Color(0xFF005A9C))
+            .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
     ) {
         Column(
             modifier = Modifier
-                .fillMaxHeight()
-                .width((size.value * 0.16f).dp)
-                .align(Alignment.CenterStart)
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f).background(stripeColor))
-            Box(modifier = Modifier.fillMaxWidth().weight(0.55f).background(accentColor))
+            BadgeText(
+                text = "Cell",
+                color = Color.White,
+                dpSize = s * 0.30f,
+                fontWeight = FontWeight.Black,
+                fontFamily = FontFamily.SansSerif
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.68f)
+                    .height(1.5.dp)
+                    .background(Color(0xFF38BDF8))
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            BadgeText(
+                text = "H & M",
+                color = Color(0xFFE0F2FE),
+                dpSize = s * 0.155f,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp
+            )
+        }
+    }
+}
+
+/** CDC Emerging Infectious Diseases: CDC blue with crisp white CDC header + bold EID + emerald bar. */
+@Composable
+private fun CdcEidEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Column(
+        modifier = modifier
+            .background(Color(0xFF005DAA))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((s * 0.27f).dp)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = "CDC",
+                color = Color(0xFF005DAA),
+                dpSize = s * 0.17f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.6.sp
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = "EID",
+                color = Color.White,
+                dpSize = s * 0.31f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((s * 0.09f).dp)
+                    .background(Color(0xFF22C55E))
+                    .align(Alignment.BottomCenter)
+            )
+        }
+    }
+}
+
+/** ECDC Eurosurveillance: EU navy with clean gold star arc above bold EuroS wordmark. */
+@Composable
+private fun EcdcEuroSurveillanceEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Box(
+        modifier = modifier
+            .background(Color(0xFF003399))
+            .border(1.dp, Color(0xFFFFCC00).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((s * 0.34f).dp)
+                .align(Alignment.TopCenter)
+        ) {
+            val cx = this.size.width / 2f
+            val cy = this.size.height * 1.15f
+            val radius = this.size.width * 0.36f
+            val starRadius = (this.size.width * 0.036f).coerceAtLeast(1.3f)
+            val count = 7
+            for (i in 0 until count) {
+                val angle = PI + (PI * (i + 0.5) / count)
+                val x = cx + (radius * cos(angle)).toFloat()
+                val y = cy + (radius * sin(angle)).toFloat()
+                drawCircle(color = Color(0xFFFFCC00), radius = starRadius, center = Offset(x, y))
+            }
         }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = (size.value * 0.16f).dp, end = 2.dp),
+                .padding(top = (s * 0.28f).dp, bottom = (s * 0.06f).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = "PLOS",
-                color = stripeColor,
-                fontSize = (size.value * 0.19f).sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.3.sp,
-                maxLines = 1
+            BadgeText(
+                text = "EuroS",
+                color = Color.White,
+                dpSize = s * 0.24f,
+                fontWeight = FontWeight.Black
             )
-            Text(
-                text = subCode,
-                color = Color(0xFF1F2937),
-                fontSize = (size.value * 0.17f).sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
+            Spacer(modifier = Modifier.height((s * 0.03f).dp))
+            BadgeText(
+                text = "ECDC",
+                color = Color(0xFFFFCC00),
+                dpSize = s * 0.13f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp
             )
         }
     }
 }
 
-/** BMC (BioMed Central) white cover with signature blue header bar. */
+/** PLOS Pathogens / NTD: crisp white card with PLOS vibrant left stripe + dark PLOS + specialty code. */
 @Composable
-private fun BmcEmblem(size: Dp, modifier: Modifier = Modifier) {
-    val bmcBlue = Color(0xFF0065A4)
-    Box(
+private fun PlosEmblem(
+    subCode: String,
+    stripeTop: Color,
+    stripeBottom: Color,
+    subColor: Color,
+    size: Dp,
+    modifier: Modifier = Modifier
+) {
+    val s = size.value
+    Row(
         modifier = modifier
             .background(Color.White)
-            .border(1.dp, bmcBlue.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.45f)
-                    .background(bmcBlue),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "BMC",
-                    color = Color.White,
-                    fontSize = (size.value * 0.23f).sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.4.sp,
-                    maxLines = 1
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.55f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Infect Dis",
-                    color = bmcBlue,
-                    fontSize = (size.value * 0.16f).sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
-            }
+        Box(
+            modifier = Modifier
+                .width((s * 0.16f).dp)
+                .fillMaxHeight()
+                .background(Brush.verticalGradient(listOf(stripeTop, stripeBottom)))
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BadgeText(
+                text = "PLOS",
+                color = Color(0xFF111827),
+                dpSize = s * 0.23f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.2.sp
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            BadgeText(
+                text = subCode,
+                color = subColor,
+                dpSize = s * 0.165f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.4.sp
+            )
         }
     }
 }
 
-/** ASM Journals emblem with crisp diagonal corner accent triangle. */
+/** BMC Infectious Diseases: BMC deep navy with signature cyan left stripe + white BMC / cyan INF DIS. */
+@Composable
+private fun BmcEmblem(size: Dp, modifier: Modifier = Modifier) {
+    val s = size.value
+    Row(
+        modifier = modifier
+            .background(Color(0xFF002D5A))
+            .border(1.dp, Color(0xFF009FE3).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+    ) {
+        Box(
+            modifier = Modifier
+                .width((s * 0.15f).dp)
+                .fillMaxHeight()
+                .background(Color(0xFF009FE3))
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            BadgeText(
+                text = "BMC",
+                color = Color.White,
+                dpSize = s * 0.245f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.3.sp
+            )
+            Spacer(modifier = Modifier.height((s * 0.04f).dp))
+            BadgeText(
+                text = "INF DIS",
+                color = Color(0xFF38BDF8),
+                dpSize = s * 0.125f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.3.sp
+            )
+        }
+    }
+}
+
+/** ASM Journals (CMR, JCM, mBio, AAC): deep journal color with ASM side accent + crisp sans code. */
 @Composable
 private fun AsmEmblem(
     code: String,
     primary: Color,
     accent: Color,
-    isOpen: Boolean,
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    val s = size.value
+    Row(
         modifier = modifier
             .background(primary)
-            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            val path = Path().apply {
-                moveTo(w * 0.52f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h * 0.48f)
-                close()
-            }
-            drawPath(path = path, color = accent)
-        }
+        Box(
+            modifier = Modifier
+                .width((s * 0.12f).dp)
+                .fillMaxHeight()
+                .background(accent)
+        )
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 3.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.Start,
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = if (isOpen) "ASM OA" else "ASM",
-                color = accent,
-                fontSize = (size.value * 0.12f).coerceAtLeast(5.5f).sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.4.sp,
-                maxLines = 1
-            )
-            Text(
+            BadgeText(
                 text = code,
                 color = Color.White,
-                fontSize = when {
-                    code.length >= 4 -> (size.value * 0.27f).sp
-                    else -> (size.value * 0.31f).sp
-                },
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-0.3).sp,
-                maxLines = 1,
-                softWrap = false
+                dpSize = if (code.length >= 4) s * 0.22f else s * 0.26f,
+                fontWeight = FontWeight.Black
+            )
+            Spacer(modifier = Modifier.height((s * 0.05f).dp))
+            BadgeText(
+                text = "ASM",
+                color = accent,
+                dpSize = s * 0.135f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp
             )
         }
     }
 }
 
-/** Oxford Univ. Press / IDSA / BSAC classic double-framed serif emblem. */
+/** Oxford Academic / IDSA / BSAC (CID, JID, OFID, JAC): Oxford navy/forest with top rule + serif code. */
 @Composable
 private fun OxfordAcademicEmblem(
     code: String,
@@ -662,51 +705,47 @@ private fun OxfordAcademicEmblem(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    val outerShape = RoundedCornerShape(10.dp)
-    val innerShape = RoundedCornerShape(7.dp)
+    val s = size.value
     Box(
         modifier = modifier
             .background(primary)
-            .border(1.dp, accent.copy(alpha = 0.7f), outerShape)
-            .padding(2.5.dp)
-            .border(0.75.dp, Color.White.copy(alpha = 0.45f), innerShape),
-        contentAlignment = Alignment.Center
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((s * 0.10f).dp)
+                .background(accent)
+                .align(Alignment.TopCenter)
+        )
         Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = (s * 0.12f).dp, bottom = (s * 0.06f).dp, start = 2.dp, end = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            BadgeText(
                 text = code,
                 color = Color.White,
-                fontSize = when {
-                    code.length >= 4 -> (size.value * 0.24f).sp
-                    else -> (size.value * 0.29f).sp
-                },
-                fontWeight = FontWeight.Bold,
+                dpSize = if (code.length >= 4) s * 0.235f else s * 0.28f,
+                fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Serif,
-                letterSpacing = 0.2.sp,
-                maxLines = 1,
-                softWrap = false
+                letterSpacing = 0.3.sp
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.65f)
-                    .height(1.dp)
-                    .background(accent)
-            )
-            Text(
+            Spacer(modifier = Modifier.height((s * 0.05f).dp))
+            BadgeText(
                 text = subTag,
                 color = accent,
-                fontSize = (size.value * 0.12f).coerceAtLeast(5f).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                maxLines = 1
+                dpSize = s * 0.13f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp
             )
         }
     }
 }
 
+/** CMI (ESCMID): deep teal with mint side stripe and crisp white geometric code. */
 @Composable
 private fun LeftStripeEmblem(
     code: String,
@@ -716,88 +755,87 @@ private fun LeftStripeEmblem(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    val s = size.value
+    Row(
         modifier = modifier
             .background(primary)
-            .border(1.dp, stripe.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .border(1.dp, stripe.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
     ) {
         Box(
             modifier = Modifier
+                .width((s * 0.13f).dp)
                 .fillMaxHeight()
-                .width((size.value * 0.14f).dp)
                 .background(stripe)
-                .align(Alignment.CenterStart)
         )
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(start = (size.value * 0.14f).dp, end = 2.dp),
+                .weight(1f)
+                .fillMaxHeight(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            BadgeText(
                 text = code,
                 color = Color.White,
-                fontSize = (size.value * 0.29f).sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
+                dpSize = s * 0.27f,
+                fontWeight = FontWeight.Black
             )
-            Text(
+            Spacer(modifier = Modifier.height((s * 0.05f).dp))
+            BadgeText(
                 text = subtitle,
                 color = stripe,
-                fontSize = (size.value * 0.12f).coerceAtLeast(5f).sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
+                dpSize = s * 0.115f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.3.sp
             )
         }
     }
 }
 
+/** IJID (ISID): crisp top society band + bold journal code. */
 @Composable
-private fun TopWhiteBandEmblem(
+private fun TopBandEmblem(
     code: String,
-    subtitle: String,
+    topLabel: String,
     primary: Color,
-    accent: Color,
+    bandColor: Color,
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    val s = size.value
+    Column(
         modifier = modifier
             .background(primary)
-            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .border(1.dp, bandColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.32f)
-                    .background(Color.White),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = subtitle,
-                    color = primary,
-                    fontSize = (size.value * 0.13f).sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp,
-                    maxLines = 1
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.68f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = code,
-                    color = Color.White,
-                    fontSize = (size.value * 0.28f).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1
-                )
-            }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height((s * 0.27f).dp)
+                .background(bandColor),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = topLabel,
+                color = Color(0xFF042638),
+                dpSize = s * 0.155f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.6.sp
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            BadgeText(
+                text = code,
+                color = Color.White,
+                dpSize = s * 0.28f,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.3.sp
+            )
         }
     }
 }
@@ -809,50 +847,33 @@ private fun DefaultJournalEmblem(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    val primary = Color(journal?.primaryColorHex ?: 0xFF1E3A5F)
+    val s = size.value
+    val primary = Color(journal?.primaryColorHex ?: 0xFF1E293B)
     val accent = Color(journal?.accentColorHex ?: 0xFF34D399)
-    val onPrimary = Color(journal?.textColorHex ?: 0xFFFFFFFF)
-    val code = journal?.shortCode ?: fallbackTitle.take(4).uppercase()
-    val subtitle = journal?.mastheadSubtitle ?: "JOURNAL"
+    val code = journal?.shortCode ?: fallbackTitle.split(" ")
+        .filter { it.isNotBlank() && it[0].isLetter() }
+        .take(3)
+        .joinToString("") { it[0].uppercase() }
+        .ifBlank { "ID" }
 
     Box(
         modifier = modifier
-            .background(Brush.verticalGradient(listOf(primary, primary.copy(alpha = 0.85f))))
-            .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+            .background(primary)
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((size.value * 0.14f).dp)
+                .height((s * 0.10f).dp)
                 .background(accent)
                 .align(Alignment.TopCenter)
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.Center)
-                .padding(top = (size.value * 0.10f).dp, start = 2.dp, end = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = code,
-                color = onPrimary,
-                fontSize = (size.value * 0.26f).sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
-            Text(
-                text = subtitle,
-                color = onPrimary.copy(alpha = 0.82f),
-                fontSize = (size.value * 0.125f).coerceAtLeast(5.5f).sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
-        }
+        BadgeText(
+            text = code,
+            color = Color.White,
+            dpSize = if (code.length >= 4) s * 0.22f else s * 0.27f,
+            fontWeight = FontWeight.Black
+        )
     }
 }
