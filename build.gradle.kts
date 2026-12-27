@@ -1,3 +1,12 @@
+plugins {
+    id("com.android.application")
+    kotlin("android")
+}
+
+android {
+    namespace = "com.contagious.app"
+    compileSdk = 35
+
     defaultConfig {
         applicationId = "com.contagious.app"
         minSdk = 26
@@ -31,3 +40,4 @@
             }
         }
     }
+}
