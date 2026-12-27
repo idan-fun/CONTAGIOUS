@@ -2,10 +2,6 @@
   <img src="docs/assets/contagious-banner.png" alt="CONTAGIOUS — Infectious Diseases Research Feed" width="760">
 </p>
 
-<p align="center">
-  <img src="docs/assets/contagious-logo.png" alt="CONTAGIOUS circular Most Wanted bacteria logo" width="120">
-</p>
-
 # CONTAGIOUS — Infectious Diseases Research Feed for Android
 
 **CONTAGIOUS** is an open-source Android phone application built with **Kotlin** and **Jetpack Compose** that delivers a live feed of recently published scientific articles across infectious diseases specialties from 23 leading medical and microbiology journals (impact factor 3+).
