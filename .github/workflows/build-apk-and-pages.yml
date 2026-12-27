@@ -156,9 +156,10 @@ jobs:
               f'href="downloads/contagious.apk?v={version}&sha={short_sha}" download="contagious-v{version}.apk"',
               index_html,
           )
+          build_time = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
           index_html = re.sub(
               r"Download Android APK \(v[^)]+\)",
-              f"Download Android APK (v{version})",
+              f"Download Android APK (v{version} · {build_time})",
               index_html,
           )
           index_html = re.sub(
