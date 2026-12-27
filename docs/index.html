@@ -550,6 +550,127 @@
       outline: 2px solid #4ade80;
       outline-offset: 2px;
     }
+    
+    /* --- Synced preview UI enhancements --- */
+    .saved-actions {
+      margin-inline-start: auto;
+      display: inline-flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .saved-actions[hidden] { display: none; }
+    .btn-share-saved {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--emerald);
+    }
+    .btn-share-saved:hover { background: rgba(52, 211, 153, 0.24); }
+    .btn-clear-saved {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: var(--crimson-soft);
+      color: #fda4af;
+    }
+    .btn-clear-saved:hover { background: rgba(244, 63, 94, 0.25); }
+    .btn-to-feed {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: #0c2a3e;
+      color: var(--sky);
+      cursor: pointer;
+    }
+    .btn-to-feed:hover { background: #11384f; }
+    .author-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .author-link {
+      text-decoration: none;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .author-link:hover {
+      background: #11384f;
+      border-color: rgba(56, 189, 248, 0.6);
+      text-decoration: underline;
+    }
+    .hindex-pill {
+      display: inline-block;
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: var(--emerald);
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 8px;
+    }
+    .previously-shown-divider {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 6px 0 2px;
+    }
+    .previously-shown-divider::before,
+    .previously-shown-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+    }
+    .previously-shown-divider::before {
+      background: linear-gradient(to right, transparent, var(--border));
+    }
+    .previously-shown-divider::after {
+      background: linear-gradient(to left, transparent, var(--border));
+    }
+    .previously-shown-divider span {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .journal-badge.masthead-serif strong { font-family: Georgia, "Times New Roman", serif; letter-spacing: 0.02em; }
+    .journal-badge.masthead-ruled { padding-top: 4px; border-width: 1.5px; }
+    .journal-badge.masthead-ruled::before { height: 4px; }
+    .journal-badge.masthead-ruled strong { font-family: Georgia, "Times New Roman", serif; letter-spacing: -0.01em; }
+    .journal-badge.masthead-bar { border-left: 5px solid var(--j-accent, var(--emerald)); padding-top: 0; }
+    .journal-badge.masthead-bar::before { display: none; }
+    .journal-badge.masthead-clean { padding-top: 0; }
+    .journal-badge.masthead-clean::before { display: none; }
+    .journal-badge.masthead-light strong,
+    .journal-badge.masthead-light span { color: #111827; }
+    .journal-badge.masthead-light { border-color: rgba(17, 24, 39, 0.18); }
+    .journal-badge.masthead-eu::after {
+      content: "★ ★ ★";
+      position: absolute;
+      bottom: 3px;
+      left: 0;
+      right: 0;
+      font-size: 0.36rem;
+      letter-spacing: 2px;
+      color: #FFCC00;
+      opacity: 0.9;
+    }
+    .journal-badge.masthead-eu { padding-top: 4px; padding-bottom: 6px; }
+    .journal-badge.masthead-eu::before { height: 3px; }
+    .preview-note {
+      grid-column: 1 / -1;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 4px 0 0;
+    }
     #live-feed { scroll-margin-top: 80px; }
     #live-feed-title:focus { outline: none; }
     #live-feed-title:focus-visible { outline: 2px solid #4ade80; outline-offset: 4px; }
@@ -791,11 +912,16 @@
         <div class="view-tabs" role="group" aria-label="Feed views">
           <button type="button" class="chip-btn" id="view-feed" aria-pressed="true">📰 Feed</button>
           <button type="button" class="chip-btn" id="view-saved" aria-pressed="false">🔖 Saved<span class="tab-count" id="saved-count">0</span></button>
+          <div class="saved-actions" id="saved-actions" hidden>
+            <button type="button" class="chip-btn btn-share-saved" id="share-saved-btn">↗ Share</button>
+            <button type="button" class="chip-btn btn-clear-saved" id="clear-saved-btn">Clear</button>
+          </div>
         </div>
         <div class="toolbar">
           <div class="sort-group" role="group" aria-label="Sort articles">
-            <button type="button" class="chip-btn" id="sort-date" aria-pressed="true">↓ Publish Date</button>
-            <button type="button" class="chip-btn" id="sort-if" aria-pressed="false">↓ Impact Factor</button>
+            <button type="button" class="chip-btn" id="sort-date" aria-pressed="true">↓ Date</button>
+            <button type="button" class="chip-btn" id="sort-if" aria-pressed="false">↓ Impact</button>
+            <button type="button" class="chip-btn" id="sort-hindex" aria-pressed="false">↓ h-index</button>
           </div>
           <div class="toolbar-right">
             <input type="search" id="search-input" class="search-input" placeholder="Filter title, author, journal…" aria-label="Filter articles">
@@ -958,7 +1084,9 @@
       view: "feed",
       fontScale: Number(localStorage.getItem("contagious_font_scale")) || 100,
       search: "",
-      articles: []
+      articles: [],
+      seenLoaded: new Set(loadJson("contagious_seen_ids", [])),
+      previewLimit: 6
     };
 
     const journalById = Object.fromEntries(JOURNALS.map(j => [j.id, j]));
@@ -1049,6 +1177,87 @@
       ];
     }
 
+    const MASTHEAD_STYLES = {
+      lancet: { cls: "masthead-serif", bg: "#FFFFFF", accent: "#E35205", light: true, code: "THE LANCET", sub: "1823" },
+      lancet_id: { cls: "masthead-ruled", bg: "#FFFFFF", accent: "#B91C1C", light: true, code: "TLID", sub: "LANCET ID" },
+      lancet_microbe: { cls: "masthead-ruled", bg: "#FFFFFF", accent: "#047857", light: true, code: "TLM", sub: "MICROBE" },
+      nejm: { cls: "masthead-serif", bg: "#FFFFFF", accent: "#991B1B", light: true, code: "NEJM", sub: "1812" },
+      jama: { cls: "masthead-clean", bg: "#000000", accent: "#C8102E", light: false, code: "JAMA", sub: "AMA" },
+      nat_med: { cls: "masthead-bar", bg: "#FFFFFF", accent: "#DC2626", light: true, code: "nature", sub: "MEDICINE" },
+      nat_micro: { cls: "masthead-bar", bg: "#FFFFFF", accent: "#0D9488", light: true, code: "nature", sub: "MICROBIO" },
+      cell_host_microbe: { cls: "masthead-bar", bg: "#005A8D", accent: "#38BDF8", light: false, code: "Cell", sub: "H & M" },
+      eid: { cls: "masthead-clean", bg: "#0B4F6C", accent: "#22C55E", light: false, code: "EID", sub: "CDC" },
+      eurosurveillance: { cls: "masthead-eu", bg: "#003399", accent: "#FFCC00", light: false, code: "Euro", sub: "SURV" },
+      plos_pathogens: { cls: "masthead-bar", bg: "#4C1D95", accent: "#F472B6", light: false, code: "PLOS", sub: "PATHOG" },
+      plos_ntd: { cls: "masthead-bar", bg: "#6D28D9", accent: "#C4B5FD", light: false, code: "PLOS", sub: "NTD" },
+      bmc_id: { cls: "masthead-clean", bg: "#0F172A", accent: "#0EA5E9", light: false, code: "BMC", sub: "INF DIS" },
+      cmr: { cls: "masthead-bar", bg: "#3B0764", accent: "#A855F7", light: false, code: "CMR", sub: "ASM" },
+      mbio: { cls: "masthead-bar", bg: "#7C2D12", accent: "#FB923C", light: false, code: "mBio", sub: "ASM" },
+      jcm: { cls: "masthead-bar", bg: "#1E3A8A", accent: "#60A5FA", light: false, code: "JCM", sub: "ASM" },
+      aac: { cls: "masthead-bar", bg: "#312E81", accent: "#818CF8", light: false, code: "AAC", sub: "ASM" },
+      cid: { cls: "masthead-serif", bg: "#002147", accent: "#93C5FD", light: false, code: "CID", sub: "OXFORD" },
+      jid: { cls: "masthead-serif", bg: "#1E3A8A", accent: "#BFDBFE", light: false, code: "JID", sub: "OXFORD" },
+      ofid: { cls: "masthead-serif", bg: "#0369A1", accent: "#7DD3FC", light: false, code: "OFID", sub: "OXFORD" },
+      jac: { cls: "masthead-serif", bg: "#064E3B", accent: "#6EE7B7", light: false, code: "JAC", sub: "BSAC" },
+      cmi: { cls: "masthead-clean", bg: "#0F766E", accent: "#5EEAD4", light: false, code: "CMI", sub: "ESCMID" },
+      ijid: { cls: "masthead-clean", bg: "#155E75", accent: "#67E8F9", light: false, code: "IJID", sub: "ISID" }
+    };
+
+    function buildAuthorSearchUrl(name) {
+      return `https://www.semanticscholar.org/search?q=${encodeURIComponent(name || "")}`;
+    }
+
+    function extractFirstAuthorOrcid(firstA) {
+      const ids = firstA?.authorId || {};
+      if (ids.type === "ORCID" && ids.value) return `https://orcid.org/${ids.value}`;
+      const list = Array.isArray(firstA?.authorIdList?.authorId) ? firstA.authorIdList.authorId : [];
+      const hit = list.find(x => x?.type === "ORCID" && x?.value);
+      return hit ? `https://orcid.org/${hit.value}` : "";
+    }
+
+    async function enrichFirstAuthorMetrics(articles) {
+      const targets = articles
+        .slice(0, 20)
+        .map(a => ({ a, key: a.doi ? `DOI:${a.doi}` : (a.pmid ? `PMID:${a.pmid}` : "") }))
+        .filter(x => x.key);
+      if (!targets.length) return;
+      try {
+        const res = await fetch(
+          "https://api.semanticscholar.org/graph/v1/paper/batch?fields=authors.authorId,authors.name,authors.url,authors.hIndex",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ids: targets.map(t => t.key) })
+          }
+        );
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows)) return;
+        let changed = false;
+        rows.forEach((paper, idx) => {
+          const first = paper?.authors?.[0];
+          const target = targets[idx]?.a;
+          if (!first || !target) return;
+          if (typeof first.hIndex === "number" && Number.isFinite(first.hIndex)) {
+            target.authorHIndex = first.hIndex;
+            changed = true;
+          }
+          if (!target.authorProfileUrl && first.url) {
+            target.authorProfileUrl = first.url;
+            changed = true;
+          }
+        });
+        if (changed) renderFeed();
+      } catch {
+        // Non-blocking enrichment: ignore CORS or rate-limit errors.
+      }
+    }
+
+    function updateSavedActionsVisibility() {
+      const box = document.getElementById("saved-actions");
+      if (box) box.hidden = !(state.view === "saved" && state.saved.length > 0);
+    }
+
     async function fetchLiveArticles() {
       const statusEl = document.getElementById("feed-status");
       statusEl.textContent = "Fetching live studies from Europe PMC…";
@@ -1099,12 +1308,17 @@
             const urls = item.fullTextUrlList?.fullTextUrl || [];
             const oaUrl = urls.find(u => u.availabilityCode === "OA" && u.url)?.url;
             const fullTextUrl = oaUrl || (item.doi ? `https://doi.org/${item.doi}` : urls[0]?.url || `https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`);
+            const orcidUrl = extractFirstAuthorOrcid(firstA);
             mapped.push({
               id,
+              doi: item.doi || "",
+              pmid: item.pmid || "",
               title,
               description: desc,
               fullTextUrl,
               firstAuthor,
+              authorProfileUrl: orcidUrl || buildAuthorSearchUrl(firstAuthor),
+              authorHIndex: null,
               journalId: j.id,
               date: item.firstPublicationDate || `${item.pubYear || new Date().getFullYear()}-01-01`,
               categories: classify(title, desc),
@@ -1113,6 +1327,11 @@
           }
         }
         state.articles = mapped.length ? mapped : fallbackSamples();
+        if (mapped.length) {
+          const updatedSeen = [...new Set([...state.seenLoaded, ...mapped.map(a => a.id)])].slice(-400);
+          try { localStorage.setItem("contagious_seen_ids", JSON.stringify(updatedSeen)); } catch {}
+          enrichFirstAuthorMetrics(state.articles);
+        }
         statusEl.textContent = mapped.length ? `Live from Europe PMC · ${mapped.length} fetched` : "Showing curated sample studies";
       } catch {
         state.articles = fallbackSamples();
@@ -1161,8 +1380,22 @@
           if (state.sort === "if") {
             return (jb - ja) || b.date.localeCompare(a.date);
           }
+          if (state.sort === "hindex") {
+            const ha = typeof a.authorHIndex === "number" ? a.authorHIndex : -1;
+            const hb = typeof b.authorHIndex === "number" ? b.authorHIndex : -1;
+            return (hb - ha) || (jb - ja) || b.date.localeCompare(a.date);
+          }
           return b.date.localeCompare(a.date) || (jb - ja);
         });
+
+      updateSavedActionsVisibility();
+      const shown = isSaved ? visible : visible.slice(0, state.previewLimit);
+      const statusEl = document.getElementById("feed-status");
+      if (!isSaved && visible.length > shown.length && statusEl) {
+        statusEl.textContent = `Showing ${shown.length} of ${visible.length} matching · Live preview`;
+      } else if (isSaved && statusEl) {
+        statusEl.textContent = `${visible.length} saved article${visible.length === 1 ? "" : "s"}`;
+      }
 
       grid.replaceChildren();
       if (!visible.length) {
@@ -1175,21 +1408,33 @@
         return;
       }
 
-      for (const a of visible) {
+      const showDivider = !isSaved && state.sort === "date" && !q && state.seenLoaded.size > 0;
+      const firstSeenIdx = showDivider ? shown.findIndex(a => state.seenLoaded.has(a.id)) : -1;
+
+      shown.forEach((a, idx) => {
+        if (firstSeenIdx > 0 && idx === firstSeenIdx) {
+          const divider = document.createElement("div");
+          divider.className = "previously-shown-divider";
+          const label = document.createElement("span");
+          label.textContent = "PREVIOUSLY SHOWN";
+          divider.appendChild(label);
+          grid.appendChild(divider);
+        }
         const j = journalById[a.journalId];
-        if (!j) continue;
+        if (!j) return;
         const card = document.createElement("article");
         card.className = "article-card";
 
         const header = document.createElement("header");
+        const mStyle = MASTHEAD_STYLES[j.id];
         const badge = document.createElement("div");
-        badge.className = "journal-badge";
-        badge.style.background = j.bg;
-        badge.style.setProperty("--j-accent", j.accent);
+        badge.className = `journal-badge${mStyle ? " " + mStyle.cls : ""}${mStyle?.light ? " masthead-light" : ""}`;
+        badge.style.background = mStyle?.bg || j.bg;
+        badge.style.setProperty("--j-accent", mStyle?.accent || j.accent);
         const bCode = document.createElement("strong");
-        bCode.textContent = j.code;
+        bCode.textContent = mStyle?.code || j.code;
         const bSub = document.createElement("span");
-        bSub.textContent = j.sub;
+        bSub.textContent = mStyle?.sub || j.sub;
         badge.append(bCode, bSub);
 
         const jMeta = document.createElement("div");
@@ -1221,9 +1466,21 @@
         const h3 = document.createElement("h3");
         h3.textContent = a.title;
 
-        const author = document.createElement("span");
-        author.className = "author-pill";
-        author.textContent = `First author: ${a.firstAuthor}`;
+        const authorRow = document.createElement("div");
+        authorRow.className = "author-row";
+        const author = document.createElement("a");
+        author.className = "author-pill author-link";
+        author.href = a.authorProfileUrl || buildAuthorSearchUrl(a.firstAuthor);
+        author.target = "_blank";
+        author.rel = "noopener noreferrer";
+        author.textContent = `${a.firstAuthor} ↗`;
+        authorRow.appendChild(author);
+        if (typeof a.authorHIndex === "number" && Number.isFinite(a.authorHIndex)) {
+          const hPill = document.createElement("span");
+          hPill.className = "hindex-pill";
+          hPill.textContent = `h-index ${a.authorHIndex}`;
+          authorRow.appendChild(hPill);
+        }
 
         const desc = document.createElement("p");
         desc.className = "article-desc";
@@ -1259,11 +1516,10 @@
           if (isSaved) {
             state.saved = state.saved.filter(x => x.id !== a.id);
             persistSaved();
-          } else {
-            state.removedIds.add(a.id);
-            localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
-            updateRemovedText();
           }
+          state.removedIds.add(a.id);
+          localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
+          updateRemovedText();
           renderFeed();
         });
 
@@ -1279,6 +1535,20 @@
             persistSaved();
             renderFeed();
           });
+        } else {
+          saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "btn-to-feed";
+          saveBtn.textContent = "To Feed";
+          saveBtn.setAttribute("aria-label", `Move back to feed: ${a.title}`);
+          saveBtn.addEventListener("click", () => {
+            state.saved = state.saved.filter(x => x.id !== a.id);
+            state.removedIds.delete(a.id);
+            localStorage.setItem("contagious_removed", JSON.stringify([...state.removedIds]));
+            persistSaved();
+            updateRemovedText();
+            renderFeed();
+          });
         }
 
         const topBtn = document.createElement("button");
@@ -1290,8 +1560,14 @@
         topBtn.addEventListener("click", scrollFeedToTop);
 
         footer.append(...[link, saveBtn, rmBtn, topBtn].filter(Boolean));
-        card.append(header, h3, author, desc, tags, footer);
+        card.append(header, h3, authorRow, desc, tags, footer);
         grid.appendChild(card);
+      });
+      if (!isSaved && visible.length > shown.length) {
+        const note = document.createElement("p");
+        note.className = "preview-note";
+        note.textContent = `Preview capped at ${shown.length} of ${visible.length} matching articles. Download the Android app for the full feed.`;
+        grid.appendChild(note);
       }
     }
 
@@ -1411,18 +1687,46 @@
 
     const sortDateBtn = document.getElementById("sort-date");
     const sortIfBtn = document.getElementById("sort-if");
-    sortDateBtn.addEventListener("click", () => {
-      state.sort = "date";
-      sortDateBtn.setAttribute("aria-pressed", "true");
-      sortIfBtn.setAttribute("aria-pressed", "false");
+    const sortHIndexBtn = document.getElementById("sort-hindex");
+    function setSort(mode) {
+      state.sort = mode;
+      sortDateBtn.setAttribute("aria-pressed", String(mode === "date"));
+      sortIfBtn.setAttribute("aria-pressed", String(mode === "if"));
+      if (sortHIndexBtn) sortHIndexBtn.setAttribute("aria-pressed", String(mode === "hindex"));
       renderFeed();
-    });
-    sortIfBtn.addEventListener("click", () => {
-      state.sort = "if";
-      sortIfBtn.setAttribute("aria-pressed", "true");
-      sortDateBtn.setAttribute("aria-pressed", "false");
-      renderFeed();
-    });
+    }
+    sortDateBtn.addEventListener("click", () => setSort("date"));
+    sortIfBtn.addEventListener("click", () => setSort("if"));
+    if (sortHIndexBtn) sortHIndexBtn.addEventListener("click", () => setSort("hindex"));
+
+    const shareSavedBtn = document.getElementById("share-saved-btn");
+    if (shareSavedBtn) {
+      shareSavedBtn.addEventListener("click", async () => {
+        if (!state.saved.length) return;
+        const text = state.saved.map((a, i) => {
+          const j = journalById[a.journalId];
+          const jLabel = j ? j.name : a.journalId;
+          return `${i + 1}. ${a.title}\n   ${jLabel} (${a.date}) — ${a.firstAuthor}\n   ${a.fullTextUrl}`;
+        }).join("\n\n");
+        if (navigator.share) {
+          try { await navigator.share({ title: "Saved CONTAGIOUS articles", text }); return; } catch {}
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          const orig = shareSavedBtn.textContent;
+          shareSavedBtn.textContent = "Copied!";
+          setTimeout(() => { shareSavedBtn.textContent = orig; }, 1600);
+        } catch {}
+      });
+    }
+    const clearSavedBtn = document.getElementById("clear-saved-btn");
+    if (clearSavedBtn) {
+      clearSavedBtn.addEventListener("click", () => {
+        state.saved = [];
+        persistSaved();
+        renderFeed();
+      });
+    }
 
     document.getElementById("search-input").addEventListener("input", e => {
       state.search = e.target.value;
