@@ -741,12 +741,12 @@
           <strong>CONTAGIOUS</strong> is an Android phone application that pulls newly published infectious diseases research from 23 leading medical and microbiology journals (impact factor 3+) — complete with journal logos, first author, full-text links, descending sort by Publish Date or Impact Factor, custom category &amp; journal filters, retention limits, and one-tap article removal.
         </p>
         <div class="cta-row" id="download">
-          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.1.0)</a>
+          <a class="btn btn-primary" href="downloads/contagious.apk" download>⬇ Download Android APK (v1.1.1)</a>
           <a class="btn btn-secondary" href="#live-feed">Try Live Interactive Feed</a>
           <a class="btn btn-gold" href="https://paypal.me/IdanDrinksTea" target="_blank" rel="noopener">🍵 Buy Me a Tea</a>
         </div>
         <p class="apk-meta">
-          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">6e2c70a3638175d56d1bed4f289c603f0517ee840ce95ca7107d371f72f22d49</code>
+          Android 8.0+ (API 26+) · Free &amp; Ad-Free · SHA-256: <code id="apk-sha256">e6c93d1b4f41dac1801d64db422eb3617087930a384f9a5769e2aa3534471e2a</code>
         </p>
       </div>
       <div class="hero-visual">
@@ -782,8 +782,8 @@
           <p>Multi-select infectious diseases categories (Virology, AMR, Vaccines, Bacterial/Sepsis, HIV &amp; STIs, TB, Tropical, Mycology, Outbreaks, Diagnostics), multi-select specific journals, and set the maximum number of days to retain feed entries.</p>
         </div>
         <div class="feature-card">
-          <h3>Full Text, Saved, Remove &amp; Back to Top</h3>
-          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, a <strong>Saved</strong> button that moves it to the read-later <strong>Saved</strong> tab, a persistent <strong>Remove</strong> button (with Undo &amp; Restore), and a compact <strong>Back to Top</strong> button that jumps you to the start of the feed (also triggered by tapping the app header or changing the sort).</p>
+          <h3>Full Text, Save, Remove &amp; Back to Top</h3>
+          <p>Every article card displays the title, abstract description, first author, journal logo, a direct <strong>Full Text</strong> link, a <strong>Save</strong> button that moves it to the read-later <strong>Saved</strong> tab, a persistent <strong>Remove</strong> button (with Undo &amp; Restore), and a compact <strong>Back to Top</strong> button that jumps you to the start of the feed (also triggered by tapping the app header or changing the sort).</p>
         </div>
       </div>
     </section>
@@ -1175,7 +1175,7 @@
         const empty = document.createElement("p");
         empty.style.color = "var(--muted)";
         empty.textContent = isSaved
-          ? "No saved articles yet. Use the Saved button on any Feed article to keep it here for later reading."
+          ? "No saved articles yet. Use the Save button on any Feed article to keep it here for later reading."
           : "No matching articles for the current filters. Open Configure Feed to widen days or restore removed items.";
         grid.appendChild(empty);
         return;
@@ -1278,7 +1278,7 @@
           saveBtn = document.createElement("button");
           saveBtn.type = "button";
           saveBtn.className = "btn-save";
-          saveBtn.textContent = "Saved";
+          saveBtn.textContent = "Save";
           saveBtn.setAttribute("aria-label", `Save for later: ${a.title}`);
           saveBtn.addEventListener("click", () => {
             state.saved = [a, ...state.saved.filter(x => x.id !== a.id)];

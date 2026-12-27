@@ -11,7 +11,7 @@
 **CONTAGIOUS** is an open-source Android phone application built with **Kotlin** and **Jetpack Compose** that delivers a live feed of recently published scientific articles across infectious diseases specialties from 23 leading medical and microbiology journals (impact factor 3+).
 
 🌐 **Live Site & Interactive Demo:** https://idan-fun.github.io/CONTAGIOUS/  
-📦 **Android APK Download:** [contagious.apk](https://idan-fun.github.io/CONTAGIOUS/downloads/contagious.apk) (`v1.1.0`, SHA-256: `6e2c70a3638175d56d1bed4f289c603f0517ee840ce95ca7107d371f72f22d49`)
+📦 **Android APK Download:** [contagious.apk](https://idan-fun.github.io/CONTAGIOUS/downloads/contagious.apk) (`v1.1.1`, SHA-256: `e6c93d1b4f41dac1801d64db422eb3617087930a384f9a5769e2aa3534471e2a`)
 
 ## Key Features
 
@@ -26,7 +26,7 @@
   - **Multi-select Specific Journals** displaying each journal's bespoke **journal logo** and **Impact Factor**.
   - **Maximum Days to Keep Entry in Feed** (`1–365` days via slider, fine stepper, or quick presets) to automatically age out older articles.
 - **Saved Tab (Read Later)**:
-  - A middle **Saved** tab (with a count badge) holds articles you want to read later. Tap **Saved** on any feed item to move it out of the main feed into the Saved tab, with **Undo**. Saved articles persist across refreshes and are never aged out.
+  - A middle **Saved** tab (with a count badge) holds articles you want to read later. Tap **Save** on any feed item to move it out of the main feed into the Saved tab, with **Undo**. Saved articles persist across refreshes and are never aged out.
 - **Adjustable Reading Font Size**:
   - Configuration includes a **Reading Font Size** control (85%–140% via slider, stepper, or Small/Normal/Large/XL presets) with a live preview.
 - **Per-Article Remove Button**:

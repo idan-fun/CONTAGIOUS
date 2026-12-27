@@ -250,7 +250,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Action row: Full Text link + Saved (when in Feed) + Remove + Back to Top
+            // Action row: Full Text link + Save (when in Feed) + Remove + Back to Top
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -299,7 +299,7 @@ fun ArticleCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Saved",
+                            text = "Save",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,
                             maxLines = 1,
