@@ -115,6 +115,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
+            SortOption.CITATIONS_DESC -> list.sortedWith(
+                compareByDescending<Article> { it.citedByCount }
+                    .thenByDescending { it.impactFactor }
+                    .thenByDescending { it.publishedDateIso }
+                    .thenBy { it.title }
+            )
         }
     }
 
@@ -190,10 +196,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 val existingById = _rawArticles.value.associateBy { it.id }
                 val mergedArticles = progress.articles.map { incoming ->
                     val existing = existingById[incoming.id]
-                    if (existing != null && (existing.firstAuthorHIndex != null || existing.firstAuthorProfileUrl != null)) {
+                    if (existing != null) {
                         incoming.copy(
                             firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
-                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl
+                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
+                            firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                            citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
+                            publicationType = incoming.publicationType ?: existing.publicationType
                         )
                     } else {
                         incoming
@@ -262,10 +271,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 val merged = LinkedHashMap<String, Article>()
                 result.articles.forEach { incoming ->
                     val existing = existingById[incoming.id]
-                    merged[incoming.id] = if (existing != null && (existing.firstAuthorHIndex != null || existing.firstAuthorProfileUrl != null)) {
+                    merged[incoming.id] = if (existing != null) {
                         incoming.copy(
                             firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
-                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl
+                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
+                            firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                            citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
+                            publicationType = incoming.publicationType ?: existing.publicationType
                         )
                     } else {
                         incoming

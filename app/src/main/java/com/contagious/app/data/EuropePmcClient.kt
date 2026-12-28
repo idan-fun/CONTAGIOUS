@@ -419,6 +419,8 @@ class EuropePmcClient(
         val firstAuthor = extractFirstAuthor(item)
         val firstAuthorOrcidUrl = extractFirstAuthorOrcidUrl(item)
         val firstAuthorCountryCode = extractFirstAuthorCountryCode(item)
+        val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
+        val publicationType = extractEvidencePublicationType(item)
         val rawAbstract = cleanMarkup(item.abstractText)
         val description = if (rawAbstract.isNotBlank()) {
             rawAbstract
@@ -453,8 +455,29 @@ class EuropePmcClient(
             pmid = item.pmid,
             isOpenAccess = isOa,
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
-            firstAuthorCountryCode = firstAuthorCountryCode
+            firstAuthorCountryCode = firstAuthorCountryCode,
+            citedByCount = citedByCount,
+            publicationType = publicationType
         )
+    }
+
+    private fun extractEvidencePublicationType(item: EpmcArticleDto): String? {
+        val types = item.pubTypeList?.pubType.orEmpty()
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+        if (types.isEmpty()) return null
+        return when {
+            types.any { it.contains("meta-analysis") } -> "META"
+            types.any { it.contains("systematic review") } -> "SYS REV"
+            types.any { it.contains("randomized controlled trial") } -> "RCT"
+            types.any { it.contains("guideline") } -> "GUIDE"
+            types.any { it.contains("clinical trial") || it.contains("multicenter study") } -> "TRIAL"
+            types.any { it == "review" || it.endsWith(" review") } -> "REVIEW"
+            types.any { it.contains("case report") } -> "CASE"
+            types.any { it == "editorial" } -> "EDITORIAL"
+            types.any { it == "letter" || it == "comment" } -> "LETTER"
+            else -> null
+        }
     }
 
     private fun extractFirstAuthor(item: EpmcArticleDto): String {
@@ -576,7 +599,14 @@ private data class EpmcArticleDto(
     val journalTitle: String? = null,
     val journalIssn: String? = null,
     val journalInfo: EpmcJournalInfo? = null,
-    val fullTextUrlList: EpmcFullTextUrlList? = null
+    val fullTextUrlList: EpmcFullTextUrlList? = null,
+    val citedByCount: Int? = null,
+    val pubTypeList: EpmcPubTypeList? = null
+)
+
+@Serializable
+private data class EpmcPubTypeList(
+    val pubType: List<String> = emptyList()
 )
 
 @Serializable

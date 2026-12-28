@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.VerticalAlignTop
@@ -102,14 +103,39 @@ fun ArticleCard(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = article.journalName,
-                        color = ContagiousColors.TextPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = article.journalName,
+                            color = ContagiousColors.TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        article.publicationType?.takeIf { it.isNotBlank() }?.let { pubType ->
+                            val (badgeBg, badgeFg) = evidenceBadgeColors(pubType)
+                            Surface(
+                                color = badgeBg,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = pubType,
+                                    color = badgeFg,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(3.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -272,6 +298,33 @@ fun ArticleCard(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                }
+
+                if (article.citedByCount > 0) {
+                    Surface(
+                        color = ContagiousColors.TeaGoldSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FormatQuote,
+                                contentDescription = "Citations",
+                                tint = ContagiousColors.TeaGold,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = formatCompactCount(article.citedByCount),
+                                color = ContagiousColors.TeaGold,
+                                fontSize = (11.5f * fontScale).sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -485,4 +538,18 @@ fun buildFormattedAbstract(text: String): AnnotatedString {
             )
         }
     }
+}
+
+private fun evidenceBadgeColors(pubType: String): Pair<Color, Color> = when (pubType) {
+    "META", "SYS REV" -> Color(0xFF2B1D4A) to Color(0xFFC4B5FD)
+    "RCT" -> Color(0xFF0A3A2B) to ContagiousColors.Emerald
+    "GUIDE" -> ContagiousColors.TeaGoldSurface to ContagiousColors.TeaGold
+    "TRIAL" -> Color(0xFF0C2A3E) to ContagiousColors.Sky
+    "REVIEW" -> Color(0xFF1E294B) to Color(0xFF93C5FD)
+    else -> ContagiousColors.SurfaceElevated to ContagiousColors.TextMuted
+}
+
+private fun formatCompactCount(count: Int): String = when {
+    count >= 1000 -> String.format(Locale.US, "%.1fk", count / 1000.0)
+    else -> count.toString()
 }

@@ -229,6 +229,7 @@ fun SavedScreen(
                                     SortOption.PUBLISH_DATE_DESC -> "Date"
                                     SortOption.IMPACT_FACTOR_DESC -> "Impact"
                                     SortOption.H_INDEX_DESC -> "h-index"
+                                    SortOption.CITATIONS_DESC -> "Cites"
                                 },
                                 color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
                                 fontSize = 12.5.sp,

@@ -9,7 +9,8 @@ const val BUY_ME_A_TEA_URL = "https://paypal.me/IdanDrinksTea"
 enum class SortOption(val label: String) {
     PUBLISH_DATE_DESC("Publish Date ↓"),
     IMPACT_FACTOR_DESC("Impact Factor ↓"),
-    H_INDEX_DESC("h-index ↓")
+    H_INDEX_DESC("h-index ↓"),
+    CITATIONS_DESC("Citations ↓")
 }
 
 data class DiseaseCategory(
@@ -54,7 +55,9 @@ data class Article(
     val isOpenAccess: Boolean = false,
     val firstAuthorProfileUrl: String? = null,
     val firstAuthorHIndex: Int? = null,
-    val firstAuthorCountryCode: String? = null
+    val firstAuthorCountryCode: String? = null,
+    val citedByCount: Int = 0,
+    val publicationType: String? = null
 ) {
     fun publishedLocalDate(): LocalDate? = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull()
 }
@@ -669,6 +672,12 @@ object FeedEngine {
             )
             SortOption.H_INDEX_DESC -> filtered.sortedWith(
                 compareByDescending<Article> { it.firstAuthorHIndex ?: -1 }
+                    .thenByDescending { it.impactFactor }
+                    .thenByDescending { it.publishedDateIso }
+                    .thenBy { it.title }
+            )
+            SortOption.CITATIONS_DESC -> filtered.sortedWith(
+                compareByDescending<Article> { it.citedByCount }
                     .thenByDescending { it.impactFactor }
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }

@@ -244,7 +244,7 @@ fun FeedScreen(
             // Descending sort pills
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SortOption.entries.forEach { option ->
@@ -262,7 +262,7 @@ fun FeedScreen(
                             .clickable { onSelectSort(option) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -270,19 +270,21 @@ fun FeedScreen(
                                 imageVector = Icons.Default.ArrowDownward,
                                 contentDescription = null,
                                 tint = if (selected) Color(0xFF04261B) else ContagiousColors.TextMuted,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = when (option) {
                                     SortOption.PUBLISH_DATE_DESC -> "Date"
                                     SortOption.IMPACT_FACTOR_DESC -> "Impact"
                                     SortOption.H_INDEX_DESC -> "h-index"
+                                    SortOption.CITATIONS_DESC -> "Cites"
                                 },
                                 color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
-                                fontSize = 12.5.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
