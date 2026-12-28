@@ -74,6 +74,7 @@ import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
 import com.contagious.app.ui.components.ArticleCard
 import com.contagious.app.ui.theme.ContagiousColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -117,11 +118,23 @@ fun FeedScreen(
     }
 
     val context = LocalContext.current
+    val viewedArticleCountry by remember(uiState.visibleArticles, uiState.previouslyShownDividerIndex) {
+        derivedStateOf {
+            val rawIndex = listState.firstVisibleItemIndex
+            val dividerIdx = uiState.previouslyShownDividerIndex
+            val articleIndex = when {
+                dividerIdx == null -> rawIndex
+                rawIndex < dividerIdx -> rawIndex
+                else -> (rawIndex - 1).coerceAtLeast(0)
+            }
+            uiState.visibleArticles.getOrNull(articleIndex)?.firstAuthorCountryCode
+        }
+    }
     var activeBannerCountry by remember { mutableStateOf<String?>(null) }
-    val candidateCountry = uiState.visibleArticles.firstOrNull()?.firstAuthorCountryCode
-    LaunchedEffect(candidateCountry, uiState.searchQuery.isBlank()) {
-        if (uiState.searchQuery.isBlank() && candidateCountry != null) {
-            activeBannerCountry = candidateCountry
+    LaunchedEffect(viewedArticleCountry, uiState.searchQuery.isBlank()) {
+        if (uiState.searchQuery.isBlank()) {
+            delay(180L)
+            activeBannerCountry = viewedArticleCountry
         }
     }
     val countryBannerBitmap by produceState<ImageBitmap?>(
