@@ -134,7 +134,7 @@ fun FeedScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(21f / 9f)
+                        .aspectRatio(8f / 1f)
                         .clickable(enabled = isScrolledFromTop) { scrollToTop() }
                 ) {
                     Image(
