@@ -134,7 +134,7 @@ fun FeedScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(8f / 1f)
+                        .height(92.dp)
                         .clickable(enabled = isScrolledFromTop) { scrollToTop() }
                 ) {
                     Image(
@@ -144,32 +144,29 @@ fun FeedScreen(
                         modifier = Modifier.fillMaxSize()
                     )
 
-                    Surface(
-                        color = Color(0xAA0B1320),
-                        shape = CircleShape,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(top = 6.dp, end = 8.dp)
                             .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xB30B1320))
+                            .clickable(enabled = !uiState.isLoading, onClick = onRefresh)
                     ) {
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !uiState.isLoading
-                        ) {
-                            if (uiState.isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = ContagiousColors.Emerald
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Refresh articles",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = ContagiousColors.Emerald
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Refresh articles",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
