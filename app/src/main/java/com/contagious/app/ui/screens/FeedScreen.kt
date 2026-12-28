@@ -1,5 +1,7 @@
 package com.contagious.app.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,14 +47,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.R
+import com.contagious.app.data.CountryBannerLoader
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.SortOption
@@ -108,6 +116,21 @@ fun FeedScreen(
         }
     }
 
+    val context = LocalContext.current
+    var activeBannerCountry by remember { mutableStateOf<String?>(null) }
+    val candidateCountry = uiState.visibleArticles.firstOrNull()?.firstAuthorCountryCode
+    LaunchedEffect(candidateCountry, uiState.searchQuery.isBlank()) {
+        if (uiState.searchQuery.isBlank() && candidateCountry != null) {
+            activeBannerCountry = candidateCountry
+        }
+    }
+    val countryBannerBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = activeBannerCountry
+    ) {
+        value = CountryBannerLoader.loadBannerForCountry(context, activeBannerCountry)
+    }
+
     val activeJournalCount = if (config.selectedJournalIds.isEmpty()) {
         ContagiousCatalog.journals.size
     } else {
@@ -137,12 +160,27 @@ fun FeedScreen(
                         .height(92.dp)
                         .clickable(enabled = isScrolledFromTop) { scrollToTop() }
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.contagious_top_banner),
-                        contentDescription = "CONTAGIOUS — Infectious Diseases Research",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Crossfade(
+                        targetState = countryBannerBitmap,
+                        animationSpec = tween(durationMillis = 350),
+                        label = "TopBannerCrossfade"
+                    ) { remoteBitmap ->
+                        if (remoteBitmap != null) {
+                            Image(
+                                bitmap = remoteBitmap,
+                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.contagious_top_banner),
+                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
 
                     Box(
                         contentAlignment = Alignment.Center,
