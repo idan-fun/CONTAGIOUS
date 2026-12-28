@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/contagious-banner.png" alt="CONTAGIOUS — Infectious Diseases Research Feed" width="760">
+  <img src="docs/assets/contagious-banner.jpg" alt="CONTAGIOUS — Infectious Diseases Research Feed" width="760">
 </p>
 
 # CONTAGIOUS — Infectious Diseases Research Feed for Android
