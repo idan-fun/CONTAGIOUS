@@ -130,11 +130,27 @@ fun FeedScreen(
             uiState.visibleArticles.getOrNull(articleIndex)?.firstAuthorCountryCode
         }
     }
+    var hasUserScrolled by remember { mutableStateOf(false) }
+    var lastScrollInteractionId by remember { mutableStateOf(0) }
     var activeBannerCountry by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(viewedArticleCountry, uiState.searchQuery.isBlank()) {
-        if (uiState.searchQuery.isBlank()) {
-            delay(180L)
-            activeBannerCountry = viewedArticleCountry
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            hasUserScrolled = true
+            lastScrollInteractionId++
+        }
+    }
+    LaunchedEffect(viewedArticleCountry, hasUserScrolled, lastScrollInteractionId) {
+        if (!hasUserScrolled) {
+            activeBannerCountry = null
+            return@LaunchedEffect
+        }
+        delay(180L)
+        activeBannerCountry = viewedArticleCountry
+    }
+    LaunchedEffect(listState.isScrollInProgress, lastScrollInteractionId, activeBannerCountry) {
+        if (!listState.isScrollInProgress && activeBannerCountry != null) {
+            delay(60_000L)
+            activeBannerCountry = null
         }
     }
     val countryBannerBitmap by produceState<ImageBitmap?>(
