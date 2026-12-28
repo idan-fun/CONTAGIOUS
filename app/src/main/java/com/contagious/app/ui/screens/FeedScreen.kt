@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -122,100 +124,52 @@ fun FeedScreen(
             .fillMaxSize()
             .background(ContagiousColors.Canvas)
     ) {
-        // Branded Top App Bar
+        // Branded Top Banner (Haifa research cartoon with embedded title)
         Surface(
             color = ContagiousColors.Surface,
             tonalElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .aspectRatio(21f / 9f)
+                        .clickable(enabled = isScrolledFromTop) { scrollToTop() }
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = isScrolledFromTop) { scrollToTop() },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.contagious_logo),
-                            contentDescription = "CONTAGIOUS logo",
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "CONTAGIOUS",
-                                color = ContagiousColors.TextPrimary,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp
-                            )
-                            Text(
-                                text = "Infectious Diseases Research",
-                                color = ContagiousColors.Emerald,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.contagious_top_banner),
+                        contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
 
-                    // Buy Me a Tea quick action
                     Surface(
-                        color = ContagiousColors.TeaGoldSurface,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.55f)),
+                        color = Color(0xAA0B1320),
+                        shape = CircleShape,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = onBuyMeATea)
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(36.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !uiState.isLoading
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalCafe,
-                                contentDescription = "Buy Me a Tea",
-                                tint = ContagiousColors.TeaGold,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Tea",
-                                color = ContagiousColors.TeaGold,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    IconButton(
-                        onClick = onRefresh,
-                        enabled = !uiState.isLoading
-                    ) {
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.2.dp,
-                                color = ContagiousColors.Emerald
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh articles",
-                                tint = ContagiousColors.TextPrimary
-                            )
+                            if (uiState.isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ContagiousColors.Emerald
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh articles",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
