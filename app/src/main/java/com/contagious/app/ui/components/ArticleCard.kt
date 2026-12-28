@@ -44,7 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -203,12 +207,30 @@ fun ArticleCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = ContagiousColors.Sky,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        val flagBrush = remember(article.firstAuthorCountryCode) {
+                            CountryFlagColors.paletteFor(article.firstAuthorCountryCode)?.toBrush()
+                        }
+                        if (flagBrush != null) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = article.firstAuthorCountryCode,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(brush = flagBrush, blendMode = BlendMode.SrcIn)
+                                    }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = ContagiousColors.Sky,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "First author: ",

@@ -4,6 +4,7 @@ import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.ScientificJournal
+import com.contagious.app.ui.components.CountryFlagColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -417,6 +418,7 @@ class EuropePmcClient(
 
         val firstAuthor = extractFirstAuthor(item)
         val firstAuthorOrcidUrl = extractFirstAuthorOrcidUrl(item)
+        val firstAuthorCountryCode = extractFirstAuthorCountryCode(item)
         val rawAbstract = cleanMarkup(item.abstractText)
         val description = if (rawAbstract.isNotBlank()) {
             rawAbstract
@@ -450,7 +452,8 @@ class EuropePmcClient(
             doi = item.doi,
             pmid = item.pmid,
             isOpenAccess = isOa,
-            firstAuthorProfileUrl = firstAuthorOrcidUrl
+            firstAuthorProfileUrl = firstAuthorOrcidUrl,
+            firstAuthorCountryCode = firstAuthorCountryCode
         )
     }
 
@@ -467,6 +470,15 @@ class EuropePmcClient(
         }
         val fromString = item.authorString?.split(",")?.firstOrNull()?.trim()?.trimEnd('.')
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
+    }
+
+    private fun extractFirstAuthorCountryCode(item: EpmcArticleDto): String? {
+        val first = item.authorList?.author?.firstOrNull()
+        val rawAffiliation = first?.authorAffiliationDetailsList?.authorAffiliation?.firstOrNull()?.affiliation
+            ?.takeIf { it.isNotBlank() }
+            ?: first?.affiliation?.takeIf { it.isNotBlank() }
+            ?: item.affiliation?.takeIf { it.isNotBlank() }
+        return CountryFlagColors.detectCountryCode(rawAffiliation)
     }
 
     private fun extractFirstAuthorOrcidUrl(item: EpmcArticleDto): String? {
@@ -557,6 +569,7 @@ private data class EpmcArticleDto(
     val abstractText: String? = null,
     val authorString: String? = null,
     val authorList: EpmcAuthorList? = null,
+    val affiliation: String? = null,
     val firstPublicationDate: String? = null,
     val pubYear: String? = null,
     val isOpenAccess: String? = null,
@@ -577,7 +590,19 @@ private data class EpmcAuthorDto(
     val firstName: String? = null,
     val lastName: String? = null,
     val collectiveName: String? = null,
-    val authorId: EpmcAuthorIdDto? = null
+    val authorId: EpmcAuthorIdDto? = null,
+    val affiliation: String? = null,
+    val authorAffiliationDetailsList: EpmcAffiliationList? = null
+)
+
+@Serializable
+private data class EpmcAffiliationList(
+    val authorAffiliation: List<EpmcAffiliationDto> = emptyList()
+)
+
+@Serializable
+private data class EpmcAffiliationDto(
+    val affiliation: String? = null
 )
 
 @Serializable

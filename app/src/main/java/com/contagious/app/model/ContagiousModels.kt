@@ -53,7 +53,8 @@ data class Article(
     val pmid: String? = null,
     val isOpenAccess: Boolean = false,
     val firstAuthorProfileUrl: String? = null,
-    val firstAuthorHIndex: Int? = null
+    val firstAuthorHIndex: Int? = null,
+    val firstAuthorCountryCode: String? = null
 ) {
     fun publishedLocalDate(): LocalDate? = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull()
 }
