@@ -1662,7 +1662,7 @@
         author.rel = "noopener noreferrer";
         author.textContent = `${a.firstAuthor} ↗`;
         authorRow.appendChild(author);
-        if (typeof a.authorHIndex === "number" && Number.isFinite(a.authorHIndex)) {
+        if (typeof a.authorHIndex === "number" && Number.isFinite(a.authorHIndex) && a.authorHIndex > 0) {
           const hPill = document.createElement("span");
           hPill.className = "hindex-pill";
           hPill.textContent = `h-index ${a.authorHIndex}`;

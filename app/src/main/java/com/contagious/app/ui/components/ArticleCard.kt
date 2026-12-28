@@ -259,7 +259,7 @@ fun ArticleCard(
                     }
                 }
 
-                article.firstAuthorHIndex?.let { hIndex ->
+                article.firstAuthorHIndex?.takeIf { it > 0 }?.let { hIndex ->
                     Surface(
                         color = Color(0xFF0A3A2B),
                         shape = RoundedCornerShape(8.dp),
