@@ -1,6 +1,7 @@
 package com.contagious.app.data
 
 import com.contagious.app.model.Article
+import com.contagious.app.model.AuthorPaper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,6 +19,18 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+
+data class SemanticScholarAuthorResult(
+    val name: String? = null,
+    val affiliation: String? = null,
+    val hIndex: Int? = null,
+    val paperCount: Int? = null,
+    val citationCount: Int? = null,
+    val semanticScholarUrl: String? = null,
+    val orcidUrl: String? = null,
+    val papers: List<AuthorPaper> = emptyList(),
+    val errorMessage: String? = null
+)
 
 /**
  * Enriches articles with first-author public researcher profile URLs and h-index
@@ -37,7 +50,8 @@ class AuthorMetricsClient(
     private val pubMedEfetchUrl: String = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
     private val crossrefWorksUrl: String = "https://api.crossref.org/works",
     private val epmcFullTextBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest",
-    private val journalRssFeeds: Map<String, List<String>> = DEFAULT_JOURNAL_RSS_FEEDS
+    private val journalRssFeeds: Map<String, List<String>> = DEFAULT_JOURNAL_RSS_FEEDS,
+    private val authorDetailsBaseUrl: String = "https://api.semanticscholar.org/graph/v1/author"
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -45,6 +59,9 @@ class AuthorMetricsClient(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val BATCH_SIZE = 100
         private const val FIELDS = "authors.authorId,authors.name,authors.url,authors.hIndex,abstract,tldr"
+        private const val AUTHOR_DETAIL_FIELDS =
+            "name,url,affiliations,paperCount,citationCount,hIndex,externalIds," +
+                "papers.title,papers.venue,papers.year,papers.citationCount,papers.url,papers.externalIds"
         private const val CROSSREF_BATCH_SIZE = 25
         private const val PUBMED_BATCH_SIZE = 50
         private const val OPENALEX_BATCH_SIZE = 40
@@ -1015,6 +1032,106 @@ class AuthorMetricsClient(
             }.toMap()
         }
     }
+
+    /**
+     * Fetches on-demand first-author profile stats (h-index, paper count, citation count,
+     * affiliations, ORCID) and recent publications from Semantic Scholar's author details API.
+     */
+    suspend fun fetchAuthorDetails(
+        authorId: String,
+        excludeArticle: Article? = null,
+        maxPapers: Int = 15
+    ): SemanticScholarAuthorResult = withContext(Dispatchers.IO) {
+        val cleanId = authorId.trim()
+        if (cleanId.isEmpty()) {
+            return@withContext SemanticScholarAuthorResult(errorMessage = "Missing author ID")
+        }
+        val url = authorDetailsBaseUrl.trimEnd('/').toHttpUrl().newBuilder()
+            .addPathSegment(cleanId)
+            .addQueryParameter("fields", AUTHOR_DETAIL_FIELDS)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Semantic Scholar HTTP ${response.code}")
+                }
+                val body = response.body?.string().orEmpty()
+                parseAuthorDetailsJson(body, excludeArticle, maxPapers)
+            }
+        }.getOrElse { err ->
+            SemanticScholarAuthorResult(
+                errorMessage = err.message ?: "Unable to load Semantic Scholar author details"
+            )
+        }
+    }
+
+    internal fun parseAuthorDetailsJson(
+        jsonText: String,
+        excludeArticle: Article? = null,
+        maxPapers: Int = 15
+    ): SemanticScholarAuthorResult {
+        if (jsonText.isBlank()) return SemanticScholarAuthorResult()
+        val dto = json.decodeFromString<S2AuthorDetailsDto>(jsonText)
+        val excludeDoi = excludeArticle?.doi?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val excludePmid = excludeArticle?.pmid?.trim()?.takeIf { it.isNotEmpty() }
+        val excludeTitle = excludeArticle?.title?.trim()?.lowercase()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
+
+        val papers = dto.papers.mapNotNull { p ->
+            val title = cleanAbstract(p.title).replace('\n', ' ').trim().trimEnd('.')
+            if (title.isBlank()) return@mapNotNull null
+            val pDoi = p.externalIds?.doi?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val pPmid = p.externalIds?.pubMed?.trim()?.takeIf { it.isNotEmpty() }
+            if ((excludeDoi != null && pDoi == excludeDoi) ||
+                (excludePmid != null && pPmid == excludePmid) ||
+                (excludeTitle != null && title.lowercase() == excludeTitle)
+            ) {
+                return@mapNotNull null
+            }
+            val url = when {
+                pDoi != null -> "https://doi.org/$pDoi"
+                pPmid != null -> "https://pubmed.ncbi.nlm.nih.gov/$pPmid/"
+                !p.url.isNullOrBlank() -> p.url.trim()
+                !p.paperId.isNullOrBlank() -> "https://www.semanticscholar.org/paper/${p.paperId.trim()}"
+                else -> return@mapNotNull null
+            }
+            val id = p.paperId?.trim()?.takeIf { it.isNotEmpty() } ?: pDoi ?: pPmid ?: title.hashCode().toString()
+            AuthorPaper(
+                id = id,
+                title = title,
+                journal = p.venue?.trim()?.takeIf { it.isNotEmpty() } ?: "Published article",
+                pubYear = p.year?.toString().orEmpty(),
+                citedByCount = (p.citationCount ?: 0).coerceAtLeast(0),
+                url = url
+            )
+        }.sortedWith(
+            compareByDescending<AuthorPaper> { it.pubYear.toIntOrNull() ?: 0 }
+                .thenByDescending { it.citedByCount }
+                .thenBy { it.title }
+        ).take(maxPapers)
+
+        val rawOrcid = dto.externalIds?.orcid?.trim()?.takeIf { it.isNotEmpty() }
+        val orcidUrl = rawOrcid?.let {
+            if (it.startsWith("http", ignoreCase = true)) it else "https://orcid.org/$it"
+        }
+
+        return SemanticScholarAuthorResult(
+            name = dto.name?.trim()?.takeIf { it.isNotEmpty() },
+            affiliation = dto.affiliations.firstOrNull { it.isNotBlank() }?.trim(),
+            hIndex = dto.hIndex,
+            paperCount = dto.paperCount,
+            citationCount = dto.citationCount,
+            semanticScholarUrl = dto.url?.trim()?.takeIf { it.isNotEmpty() },
+            orcidUrl = orcidUrl,
+            papers = papers
+        )
+    }
 }
 
 @Serializable
@@ -1041,6 +1158,41 @@ private data class S2AuthorDto(
     val name: String? = null,
     val url: String? = null,
     val hIndex: Int? = null
+)
+
+@Serializable
+private data class S2AuthorDetailsDto(
+    val authorId: String? = null,
+    val name: String? = null,
+    val url: String? = null,
+    val affiliations: List<String> = emptyList(),
+    val paperCount: Int? = null,
+    val citationCount: Int? = null,
+    val hIndex: Int? = null,
+    val externalIds: S2AuthorExternalIdsDto? = null,
+    val papers: List<S2AuthorPaperDto> = emptyList()
+)
+
+@Serializable
+private data class S2AuthorExternalIdsDto(
+    @SerialName("ORCID") val orcid: String? = null
+)
+
+@Serializable
+private data class S2AuthorPaperDto(
+    val paperId: String? = null,
+    val title: String? = null,
+    val venue: String? = null,
+    val year: Int? = null,
+    val citationCount: Int? = null,
+    val url: String? = null,
+    val externalIds: S2PaperExternalIdsDto? = null
+)
+
+@Serializable
+private data class S2PaperExternalIdsDto(
+    @SerialName("DOI") val doi: String? = null,
+    @SerialName("PubMed") val pubMed: String? = null
 )
 
 @Serializable

@@ -1080,4 +1080,211 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `preserves first author affiliation and ORCID and builds all researcher profile links`() {
+        val mockJson = """
+            {
+              "hitCount": 1,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "55001",
+                    "pmid": "55001",
+                    "doi": "10.1093/cid/auth1",
+                    "title": "Antifungal Stewardship in ICU Patients.",
+                    "abstractText": "Prospective cohort.",
+                    "firstPublicationDate": "2026-12-28",
+                    "journalInfo": { "journal": { "title": "Clinical Infectious Diseases", "issn": "1058-4838" } },
+                    "authorList": {
+                      "author": [
+                        {
+                          "fullName": "Noa Ben-David",
+                          "authorId": { "type": "ORCID", "value": "0000-0002-1825-0097" },
+                          "authorAffiliationDetailsList": {
+                            "authorAffiliation": [
+                              { "affiliation": "Department of Infectious Diseases, Tel Aviv Sourasky Medical Center, Israel." }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = EuropePmcClient().parseResponseJson(mockJson).single()
+        assertEquals(
+            "Department of Infectious Diseases, Tel Aviv Sourasky Medical Center, Israel",
+            parsed.firstAuthorAffiliation
+        )
+        assertEquals("IL", parsed.firstAuthorCountryCode)
+        assertEquals("https://orcid.org/0000-0002-1825-0097", parsed.firstAuthorOrcidUrl)
+
+        // Even after Semantic Scholar updates firstAuthorProfileUrl, both ORCID and S2 links are preserved
+        val withS2 = parsed.copy(
+            firstAuthorProfileUrl = "https://www.semanticscholar.org/author/1741101",
+            firstAuthorHIndex = 24
+        )
+        val initial = FeedEngine.buildInitialAuthorProfile(withS2)
+        assertEquals("Noa Ben-David", initial.name)
+        assertEquals("IL", initial.countryCode)
+        assertEquals(24, initial.hIndex)
+        assertEquals(
+            "Department of Infectious Diseases, Tel Aviv Sourasky Medical Center, Israel",
+            initial.affiliation
+        )
+        assertEquals("https://www.semanticscholar.org/author/1741101", initial.semanticScholarUrl)
+        assertEquals("https://orcid.org/0000-0002-1825-0097", initial.orcidUrl)
+        assertTrue(initial.pubMedUrl.startsWith("https://pubmed.ncbi.nlm.nih.gov/?term="))
+        assertTrue(initial.googleScholarUrl.startsWith("https://scholar.google.com/scholar?q=author"))
+        assertEquals("1741101", FeedEngine.extractSemanticScholarAuthorId(withS2.firstAuthorProfileUrl))
+        assertEquals("0000-0002-1825-0097", FeedEngine.extractOrcidId(withS2.firstAuthorOrcidUrl))
+    }
+
+    @Test
+    fun `fetches Semantic Scholar author details and excludes current article`() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return if (path.startsWith("/author/1741101")) {
+                    MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "authorId": "1741101",
+                          "name": "Elena Vance",
+                          "url": "https://www.semanticscholar.org/author/1741101",
+                          "affiliations": ["University of Oxford"],
+                          "paperCount": 82,
+                          "citationCount": 3420,
+                          "hIndex": 31,
+                          "externalIds": { "ORCID": "0000-0001-2345-6789" },
+                          "papers": [
+                            {
+                              "paperId": "current-paper",
+                              "title": "Carbapenem-Resistant Klebsiella Surveillance",
+                              "venue": "The Lancet Infectious Diseases",
+                              "year": 2026,
+                              "citationCount": 5,
+                              "externalIds": { "DOI": "10.1016/test1" }
+                            },
+                            {
+                              "paperId": "older-paper",
+                              "title": "Beta-Lactamase Inhibitor Stewardship",
+                              "venue": "Clin Infect Dis",
+                              "year": 2024,
+                              "citationCount": 42,
+                              "externalIds": { "PubMed": "38000111" }
+                            },
+                            {
+                              "paperId": "newer-paper",
+                              "title": "Rapid Sepsis Genomics in Referral ICUs",
+                              "venue": "Nature Microbiology",
+                              "year": 2025,
+                              "citationCount": 19,
+                              "externalIds": { "DOI": "10.1038/sepsis2025" }
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                } else {
+                    MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+
+        try {
+            val client = AuthorMetricsClient(
+                authorDetailsBaseUrl = server.url("/author").toString()
+            )
+            val result = client.fetchAuthorDetails(
+                authorId = "1741101",
+                excludeArticle = sampleArticles[0].copy(doi = "10.1016/test1")
+            )
+            assertNull(result.errorMessage)
+            assertEquals("University of Oxford", result.affiliation)
+            assertEquals(31, result.hIndex)
+            assertEquals(82, result.paperCount)
+            assertEquals(3420, result.citationCount)
+            assertEquals("https://orcid.org/0000-0001-2345-6789", result.orcidUrl)
+            // Current paper excluded; remaining papers sorted newest-first
+            assertEquals(2, result.papers.size)
+            assertEquals("Rapid Sepsis Genomics in Referral ICUs", result.papers[0].title)
+            assertEquals("https://doi.org/10.1038/sepsis2025", result.papers[0].url)
+            assertEquals("Beta-Lactamase Inhibitor Stewardship", result.papers[1].title)
+            assertEquals("https://pubmed.ncbi.nlm.nih.gov/38000111/", result.papers[1].url)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `fetches author papers from Europe PMC via ORCID exact query and name fallback`() = runTest {
+        val recordedQueries = mutableListOf<String>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                recordedQueries.add(request.requestUrl?.queryParameter("query").orEmpty())
+                return MockResponse().setResponseCode(200).setBody(
+                    """
+                    {
+                      "hitCount": 12,
+                      "resultList": {
+                        "result": [
+                          {
+                            "id": "current1",
+                            "pmid": "90001",
+                            "doi": "10.1016/test1",
+                            "title": "Carbapenem-Resistant Klebsiella Surveillance.",
+                            "journalTitle": "Lancet Infect Dis",
+                            "pubYear": "2026",
+                            "citedByCount": 0
+                          },
+                          {
+                            "id": "other1",
+                            "pmid": "88002",
+                            "doi": "10.1093/cid/other2",
+                            "title": "Ceftazidime-Avibactam Outcomes in Bacteremia.",
+                            "journalTitle": "Clin Infect Dis",
+                            "pubYear": "2025",
+                            "citedByCount": 14
+                          }
+                        ]
+                      }
+                    }
+                    """.trimIndent()
+                )
+            }
+        }
+        server.start()
+
+        try {
+            val client = EuropePmcClient(
+                baseUrl = server.url("/europepmc/webservices/rest/search").toString()
+            )
+            val current = sampleArticles[0].copy(pmid = "90001", doi = "10.1016/test1")
+
+            val orcidResult = client.fetchAuthorPapers(current, orcidId = "0000-0002-1825-0097")
+            assertNull(orcidResult.errorMessage)
+            assertFalse(orcidResult.isNameSearchFallback)
+            assertEquals(12, orcidResult.totalCount)
+            assertEquals(1, orcidResult.papers.size)
+            assertEquals("Ceftazidime-Avibactam Outcomes in Bacteremia", orcidResult.papers[0].title)
+            assertEquals("https://doi.org/10.1093/cid/other2", orcidResult.papers[0].url)
+
+            val nameResult = client.fetchAuthorPapers(current, orcidId = null)
+            assertTrue(nameResult.isNameSearchFallback)
+            assertEquals(1, nameResult.papers.size)
+
+            assertEquals("AUTHORID:\"0000-0002-1825-0097\"", recordedQueries[0])
+            assertEquals("AUTH:\"Elena Vance\"", recordedQueries[1])
+        } finally {
+            server.shutdown()
+        }
+    }
 }
