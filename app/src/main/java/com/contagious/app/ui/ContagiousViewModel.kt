@@ -139,13 +139,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 !AuthorMetricsClient.isPlaceholderDescription(existing.description) -> existing.description
                 else -> ""
             }
+            val mergedPublicationType = when {
+                !incoming.publicationType.isNullOrBlank() && incoming.publicationType != "ARTICLE" -> incoming.publicationType
+                !existing.publicationType.isNullOrBlank() -> existing.publicationType
+                else -> incoming.publicationType ?: "ARTICLE"
+            }
             incoming.copy(
                 description = mergedDescription,
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
-                publicationType = incoming.publicationType ?: existing.publicationType
+                publicationType = mergedPublicationType
             )
         } else {
             incoming
