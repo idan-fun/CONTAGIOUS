@@ -33,7 +33,9 @@ data class ContagiousUiState(
     val isLoadingMore: Boolean = false,
     val isOfflineSample: Boolean = false,
     val errorMessage: String? = null,
-    val lastUpdatedLabel: String? = null
+    val lastUpdatedLabel: String? = null,
+    val newArticleIds: Set<String> = emptySet(),
+    val pendingScrollToTopToken: Int = 0
 )
 
 class ContagiousViewModel(application: Application) : AndroidViewModel(application) {
@@ -51,9 +53,15 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var sessionPreviouslySeenIds: Set<String> = emptySet()
 
     private var fetchJob: Job? = null
+    private var silentRefreshJob: Job? = null
     private var remoteSearchJob: Job? = null
     private var enrichAuthorsJob: Job? = null
     private var lastFetchedSignature: String? = null
+    private var lastSuccessfulFetchAtMs: Long = 0L
+
+    companion object {
+        private const val ON_RESUME_STALE_THRESHOLD_MS = 30L * 60L * 1000L
+    }
 
     init {
         viewModelScope.launch {
@@ -124,6 +132,20 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun mergeArticleMetadata(incoming: Article, existing: Article?): Article {
+        return if (existing != null) {
+            incoming.copy(
+                firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
+                firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
+                firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
+                publicationType = incoming.publicationType ?: existing.publicationType
+            )
+        } else {
+            incoming
+        }
+    }
+
     private fun enrichAuthorsInBackground(articles: List<Article>, persistCache: Boolean) {
         if (articles.isEmpty()) return
         enrichAuthorsJob?.cancel()
@@ -177,6 +199,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         fetchJob?.cancel()
+        silentRefreshJob?.cancel()
         fetchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, isLoadingMore = false, errorMessage = null) }
             client.fetchArticlesProgressively(currentConfig).collect { progress ->
@@ -195,18 +218,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 // Preserve any already-enriched author metrics across progressive waves
                 val existingById = _rawArticles.value.associateBy { it.id }
                 val mergedArticles = progress.articles.map { incoming ->
-                    val existing = existingById[incoming.id]
-                    if (existing != null) {
-                        incoming.copy(
-                            firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
-                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
-                            firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
-                            citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
-                            publicationType = incoming.publicationType ?: existing.publicationType
-                        )
-                    } else {
-                        incoming
-                    }
+                    mergeArticleMetadata(incoming, existingById[incoming.id])
                 }
 
                 _rawArticles.value = mergedArticles
@@ -246,9 +258,105 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 if (!progress.isLoadingMore && !progress.isOfflineSample && mergedArticles.isNotEmpty()) {
+                    lastSuccessfulFetchAtMs = System.currentTimeMillis()
                     prefs.saveCachedArticles(mergedArticles)
                     prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
                     enrichAuthorsInBackground(mergedArticles, persistCache = true)
+                }
+            }
+        }
+    }
+
+    fun onAppResumed(isAtTop: Boolean) {
+        val elapsed = System.currentTimeMillis() - lastSuccessfulFetchAtMs
+        if (lastSuccessfulFetchAtMs == 0L || elapsed >= ON_RESUME_STALE_THRESHOLD_MS) {
+            performSilentRefresh(isAtTop = isAtTop)
+        }
+    }
+
+    fun onPeriodicCheckTick(isAtTop: Boolean) {
+        performSilentRefresh(isAtTop = isAtTop)
+    }
+
+    fun clearNewArticleIndicators() {
+        if (_uiState.value.newArticleIds.isNotEmpty()) {
+            _uiState.update { it.copy(newArticleIds = emptySet()) }
+        }
+    }
+
+    private fun performSilentRefresh(isAtTop: Boolean) {
+        val currentState = _uiState.value
+        if (currentState.isLoading || currentState.isLoadingMore || currentState.isSearchingRemote) return
+        if (currentState.searchQuery.isNotBlank()) return
+        if (fetchJob?.isActive == true || silentRefreshJob?.isActive == true) return
+
+        val currentConfig = currentState.config
+        val sig = querySignature(currentConfig)
+
+        silentRefreshJob = viewModelScope.launch {
+            client.fetchArticlesProgressively(currentConfig).collect { progress ->
+                if (progress.isOfflineSample) return@collect
+                if (progress.articles.isEmpty()) return@collect
+
+                val existingList = _rawArticles.value
+                val existingIds = existingList.map { it.id }.toSet()
+                val existingById = existingList.associateBy { it.id }
+
+                val mergedMap = LinkedHashMap<String, Article>()
+                progress.articles.forEach { incoming ->
+                    mergedMap[incoming.id] = mergeArticleMetadata(incoming, existingById[incoming.id])
+                }
+                existingList.forEach { existing ->
+                    mergedMap.putIfAbsent(existing.id, existing)
+                }
+                val mergedArticles = mergedMap.values.toList()
+                val newlyAddedIds = progress.articles
+                    .map { it.id }
+                    .filter { it !in existingIds }
+                    .toSet()
+
+                if (newlyAddedIds.isNotEmpty()) {
+                    _rawArticles.value = mergedArticles
+                    lastFetchedSignature = sig
+
+                    val latestConfig = _uiState.value.config
+                    val latestSearch = _uiState.value.searchQuery
+                    val processed = FeedEngine.processFeed(
+                        articles = mergedArticles,
+                        config = latestConfig,
+                        searchQuery = latestSearch
+                    )
+                    val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
+                        visibleArticles = processed,
+                        previouslySeenIds = sessionPreviouslySeenIds,
+                        sortOption = latestConfig.sortOption,
+                        searchQuery = latestSearch
+                    )
+                    _uiState.update { state ->
+                        val nextNewIds = if (isAtTop) emptySet() else state.newArticleIds + newlyAddedIds
+                        val nextToken = if (isAtTop) state.pendingScrollToTopToken + 1 else state.pendingScrollToTopToken
+                        state.copy(
+                            visibleArticles = processed,
+                            previouslyShownDividerIndex = dividerIndex,
+                            totalFetchedCount = mergedArticles.size,
+                            totalHits = maxOf(state.totalHits, progress.totalHits),
+                            isOfflineSample = false,
+                            newArticleIds = nextNewIds,
+                            pendingScrollToTopToken = nextToken,
+                            lastUpdatedLabel = java.time.LocalTime.now().let { t ->
+                                String.format("%02d:%02d", t.hour, t.minute)
+                            }
+                        )
+                    }
+                }
+
+                if (!progress.isLoadingMore && !progress.isOfflineSample) {
+                    lastSuccessfulFetchAtMs = System.currentTimeMillis()
+                    if (newlyAddedIds.isNotEmpty()) {
+                        prefs.saveCachedArticles(mergedArticles)
+                        prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
+                        enrichAuthorsInBackground(mergedArticles, persistCache = true)
+                    }
                 }
             }
         }
@@ -270,18 +378,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 val existingById = _rawArticles.value.associateBy { it.id }
                 val merged = LinkedHashMap<String, Article>()
                 result.articles.forEach { incoming ->
-                    val existing = existingById[incoming.id]
-                    merged[incoming.id] = if (existing != null) {
-                        incoming.copy(
-                            firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
-                            firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
-                            firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
-                            citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
-                            publicationType = incoming.publicationType ?: existing.publicationType
-                        )
-                    } else {
-                        incoming
-                    }
+                    merged[incoming.id] = mergeArticleMetadata(incoming, existingById[incoming.id])
                 }
                 _rawArticles.value.forEach { existing ->
                     merged.putIfAbsent(existing.id, existing)
