@@ -420,10 +420,9 @@ class EuropePmcClient(
         val firstAuthorOrcidUrl = extractFirstAuthorOrcidUrl(item)
         val firstAuthorCountryCode = extractFirstAuthorCountryCode(item)
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
-        val publicationType = extractEvidencePublicationType(item)
+        val publicationType = extractEvidencePublicationType(item, cleanTitle)
         val rawAbstract = cleanMarkup(item.abstractText)
-        val isErratum = item.pubTypeList?.pubType.orEmpty().any { it.contains("erratum", ignoreCase = true) }
-        if (isErratum && rawAbstract.isBlank()) return null
+        if (rawAbstract.isBlank() && isNonSubstantiveCorrection(item, cleanTitle)) return null
         val description = rawAbstract
 
         val fullTextUrl = resolveFullTextUrl(item) ?: return null
@@ -460,12 +459,35 @@ class EuropePmcClient(
         )
     }
 
-    private fun extractEvidencePublicationType(item: EpmcArticleDto): String {
+    private fun isNonSubstantiveCorrection(item: EpmcArticleDto, cleanTitle: String): Boolean {
+        val types = item.pubTypeList?.pubType.orEmpty().map { it.trim().lowercase() }
+        if (types.any {
+                it.contains("erratum") ||
+                    it.contains("correction") ||
+                    it.contains("corrigendum") ||
+                    it.contains("corrected and republished")
+            }
+        ) {
+            return true
+        }
+        val lowerTitle = cleanTitle.trim().lowercase()
+        return lowerTitle.startsWith("correction to:") ||
+            lowerTitle.startsWith("correction:") ||
+            lowerTitle.startsWith("erratum for ") ||
+            lowerTitle.startsWith("erratum:") ||
+            lowerTitle.startsWith("publisher correction:") ||
+            lowerTitle.startsWith("author correction:") ||
+            lowerTitle.startsWith("corrigendum to ") ||
+            lowerTitle.startsWith("corrigendum:") ||
+            lowerTitle == "department of error"
+    }
+
+    private fun extractEvidencePublicationType(item: EpmcArticleDto, cleanTitle: String): String {
         val types = item.pubTypeList?.pubType.orEmpty()
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-        if (types.isEmpty()) return "ARTICLE"
-        return when {
+        val fromPubTypes = when {
+            types.isEmpty() -> "ARTICLE"
             types.any { it.contains("meta-analysis") } -> "META"
             types.any { it.contains("systematic review") } -> "SYS REV"
             types.any { it.contains("randomized controlled trial") } -> "RCT"
@@ -496,6 +518,20 @@ class EuropePmcClient(
                     it == "clinical study" ||
                     it == "article"
             } -> "ARTICLE"
+            else -> "ARTICLE"
+        }
+        if (fromPubTypes != "ARTICLE") return fromPubTypes
+
+        val lowerTitle = cleanTitle.trim().lowercase()
+        return when {
+            lowerTitle.startsWith("reply to ") ||
+                lowerTitle.startsWith("response to ") ||
+                lowerTitle.startsWith("re: ") ||
+                lowerTitle.startsWith("comment on:") ||
+                lowerTitle.startsWith("comment on ") ||
+                lowerTitle.startsWith("letter to the editor") -> "LETTER"
+            lowerTitle.startsWith("editorial:") ||
+                lowerTitle.startsWith("editorial commentary:") -> "EDITORIAL"
             else -> "ARTICLE"
         }
     }

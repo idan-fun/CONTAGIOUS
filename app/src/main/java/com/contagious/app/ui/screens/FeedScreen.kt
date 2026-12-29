@@ -407,7 +407,10 @@ fun FeedScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "$activeJournalCount journals · $activeCategoryCount topics · ≤${config.maxDaysToKeep}d",
+                            text = buildString {
+                                append("$activeJournalCount journals · $activeCategoryCount topics · ≤${config.maxDaysToKeep}d")
+                                if (config.onlyWithAbstract) append(" · Abstract only")
+                            },
                             color = ContagiousColors.TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,

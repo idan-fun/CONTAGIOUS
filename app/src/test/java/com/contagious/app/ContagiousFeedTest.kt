@@ -565,62 +565,108 @@ class ContagiousFeedTest {
     }
 
     @Test
-    fun `recovers missing abstracts via Crossref batch, PubMed, Europe PMC fullTextXML, and TLDR fallback`() = runTest {
+    fun `recovers missing abstracts via 2-wave concurrent waterfall with RSS, Crossref, PubMed, fullTextXML, TLDR, and CommentOn`() = runTest {
         val server = MockWebServer()
-        // 1. Semantic Scholar batch for a0, a1, a3 (a0 & a3 get TLDRs, none have full abstracts)
-        val s2Json = """
-            [
-              { "paperId": "p1", "authors": [], "abstract": null, "tldr": { "text": "TLDR should not beat Crossref." } },
-              { "paperId": "p2", "authors": [], "abstract": null, "tldr": null },
-              { "paperId": "p4", "authors": [], "abstract": null, "tldr": { "text": "Concise TLDR summary." } }
-            ]
-        """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(s2Json))
-
-        // 2. Crossref batch returns abstract for a0 only (with JATS Abstract title)
-        val crossrefJson = """
-            {
-              "message": {
-                "items": [
-                  {
-                    "DOI": "10.1016/test1",
-                    "abstract": "<jats:title>Abstract</jats:title><jats:p>Recovered from &amp; Crossref.</jats:p>"
-                  }
-                ]
-              }
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/paper/batch") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        [
+                          { "paperId": "p0", "authors": [], "abstract": null, "tldr": { "text": "TLDR should not beat Crossref." } },
+                          { "paperId": "p1", "authors": [], "abstract": null, "tldr": null },
+                          { "paperId": "p3", "authors": [], "abstract": null, "tldr": { "text": "Concise TLDR summary." } },
+                          { "paperId": "p4", "authors": [], "abstract": null, "tldr": { "text": "TLDR should not beat RSS Excerpt." } },
+                          { "paperId": "p5", "authors": [], "abstract": null, "tldr": null }
+                        ]
+                        """.trimIndent()
+                    )
+                    path.startsWith("/crossref/works") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "message": {
+                            "items": [
+                              {
+                                "DOI": "10.1016/test1",
+                                "abstract": "<jats:title>Abstract</jats:title><jats:p>Recovered from &amp; Crossref.</jats:p>"
+                              }
+                            ]
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                    path.startsWith("/pubmed/efetch") && path.contains("999001") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <PubmedArticleSet>
+                          <PubmedArticle>
+                            <MedlineCitation>
+                              <PMID Version="1">999001</PMID>
+                              <Article>
+                                <ArticleTitle>Rapid Multiplex Blood Culture Trial.</ArticleTitle>
+                              </Article>
+                            </MedlineCitation>
+                          </PubmedArticle>
+                        </PubmedArticleSet>
+                        """.trimIndent()
+                    )
+                    path.startsWith("/pubmed/efetch") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <PubmedArticleSet>
+                          <PubmedArticle>
+                            <MedlineCitation>
+                              <PMID Version="1">1002</PMID>
+                              <Article>
+                                <Abstract>
+                                  <AbstractText>Recovered from PubMed.</AbstractText>
+                                </Abstract>
+                              </Article>
+                            </MedlineCitation>
+                          </PubmedArticle>
+                          <PubmedArticle>
+                            <MedlineCitation>
+                              <PMID Version="1">1006</PMID>
+                              <Article>
+                                <ArticleTitle>Commentary on Rapid Diagnostics.</ArticleTitle>
+                              </Article>
+                              <CommentsCorrectionsList>
+                                <CommentsCorrections RefType="CommentOn">
+                                  <RefSource>Clin Infect Dis. 2026;83:789</RefSource>
+                                  <PMID Version="1">999001</PMID>
+                                </CommentsCorrections>
+                              </CommentsCorrectionsList>
+                            </MedlineCitation>
+                          </PubmedArticle>
+                        </PubmedArticleSet>
+                        """.trimIndent()
+                    )
+                    path.startsWith("/epmc/PMC999999/fullTextXML") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <article>
+                          <front><article-meta>
+                            <abstract><p>Recovered from Europe PMC fullTextXML.</p></abstract>
+                          </article-meta></front>
+                        </article>
+                        """.trimIndent()
+                    )
+                    path.startsWith("/rss/laninf") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <rdf:RDF>
+                          <item>
+                            <title>[Comment] Editorial on Global Resistance</title>
+                            <dc:title>Editorial on Global Resistance</dc:title>
+                            <dc:identifier>10.1016/test5</dc:identifier>
+                            <prism:section>Comment</prism:section>
+                            <description>In The Lancet Infectious Diseases, new global surveillance data show rising carbapenem resistance across referral hospitals.</description>
+                          </item>
+                        </rdf:RDF>
+                        """.trimIndent()
+                    )
+                    path.startsWith("/openalex/works") -> MockResponse().setResponseCode(429).setBody("Rate limit exceeded")
+                    else -> MockResponse().setResponseCode(404)
+                }
             }
-        """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(crossrefJson))
-
-        // 3. PubMed XML returns abstract for a1 (pmid 1002)
-        val pubMedXml = """
-            <PubmedArticleSet>
-              <PubmedArticle>
-                <MedlineCitation>
-                  <PMID Version="1">1002</PMID>
-                  <Article>
-                    <Abstract>
-                      <AbstractText>Recovered from PubMed.</AbstractText>
-                    </Abstract>
-                  </Article>
-                </MedlineCitation>
-              </PubmedArticle>
-            </PubmedArticleSet>
-        """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(pubMedXml))
-
-        // 4. Europe PMC fullTextXML returns abstract for a2 (pmcid PMC999999)
-        val epmcFullTextXml = """
-            <article>
-              <front><article-meta>
-                <abstract><p>Recovered from Europe PMC fullTextXML.</p></abstract>
-              </article-meta></front>
-            </article>
-        """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(epmcFullTextXml))
-
-        // 5. OpenAlex returns 429 for remaining DOI a3 -> falls back to S2 TLDR
-        server.enqueue(MockResponse().setResponseCode(429).setBody("Rate limit exceeded"))
+        }
         server.start()
 
         try {
@@ -629,22 +675,150 @@ class ContagiousFeedTest {
                 openAlexWorksUrl = server.url("/openalex/works").toString(),
                 pubMedEfetchUrl = server.url("/pubmed/efetch").toString(),
                 crossrefWorksUrl = server.url("/crossref/works").toString(),
-                epmcFullTextBaseUrl = server.url("/epmc").toString()
+                epmcFullTextBaseUrl = server.url("/epmc").toString(),
+                journalRssFeeds = mapOf("lancet_id" to listOf(server.url("/rss/laninf").toString()))
             )
             val input = listOf(
-                sampleArticles[0].copy(description = "", doi = "10.1016/test1", pmid = "1001", pmcid = null),
-                sampleArticles[1].copy(description = "", doi = "10.1016/test2", pmid = "1002", pmcid = null),
-                sampleArticles[2].copy(description = "", doi = null, pmid = null, pmcid = "PMC999999"),
-                sampleArticles[3].copy(description = "", doi = "10.1016/test4", pmid = null, pmcid = null)
+                sampleArticles[0].copy(id = "r0", description = "", doi = "10.1016/test1", pmid = "1001", pmcid = null),
+                sampleArticles[1].copy(id = "r1", description = "", doi = "10.1016/test2", pmid = "1002", pmcid = null),
+                sampleArticles[2].copy(id = "r2", description = "", doi = null, pmid = null, pmcid = "PMC999999"),
+                sampleArticles[3].copy(id = "r3", description = "", doi = "10.1016/test4", pmid = null, pmcid = null),
+                sampleArticles[0].copy(id = "r4", title = "Editorial on Global Resistance", description = "", doi = "10.1016/test5", pmid = null, pmcid = null, publicationType = "ARTICLE"),
+                sampleArticles[3].copy(id = "r5", title = "Commentary on Rapid Diagnostics", description = "", doi = "10.1093/test6", pmid = "1006", pmcid = null)
             )
-            val enriched = client.enrichFirstAuthors(input)
+
+            val progressSnapshots = mutableListOf<List<Article>>()
+            val enriched = client.enrichFirstAuthors(input) { partial ->
+                progressSnapshots.add(partial)
+            }
+
+            // Wave 1 should fire onProgress immediately with Crossref, PubMed, fullTextXML, and RSS results
+            assertEquals(1, progressSnapshots.size)
+            assertEquals("Recovered from & Crossref.", progressSnapshots[0][0].description)
+            assertEquals("Recovered from PubMed.", progressSnapshots[0][1].description)
+            assertEquals("Recovered from Europe PMC fullTextXML.", progressSnapshots[0][2].description)
+            assertTrue(progressSnapshots[0][4].description.startsWith("Excerpt: In The Lancet Infectious Diseases"))
+            assertEquals("EDITORIAL", progressSnapshots[0][4].publicationType)
+
+            // Final Wave 2 output adds TLDR and CommentOn context without clobbering Wave 1 results
             assertEquals("Recovered from & Crossref.", enriched[0].description)
             assertEquals("Recovered from PubMed.", enriched[1].description)
             assertEquals("Recovered from Europe PMC fullTextXML.", enriched[2].description)
             assertEquals("Summary: Concise TLDR summary.", enriched[3].description)
-            assertEquals(5, server.requestCount)
+            assertTrue(enriched[4].description.startsWith("Excerpt: In The Lancet Infectious Diseases"))
+            assertEquals("Comment on: Rapid Multiplex Blood Culture Trial (Clin Infect Dis. 2026;83:789)", enriched[5].description)
         } finally {
             server.shutdown()
         }
+    }
+
+    @Test
+    fun `parses journal RSS and Atom feeds while rejecting OUP keyword mash and grant dumps`() {
+        val oupRss = """
+            <rss><channel>
+              <item>
+                <title>Good Structured Abstract Article</title>
+                <prism:doi>10.1093/cid/ciag749</prism:doi>
+                <description>&lt;span class="paragraphSection"&gt;&lt;div class="boxTitle"&gt;Abstract&lt;/div&gt;&lt;div class="boxTitle"&gt;Background&lt;/div&gt;Asymptomatic tuberculosis in children aged &amp;lt;2 years remains uncertain across household contacts.&lt;/span&gt;</description>
+              </item>
+              <item>
+                <title>Keyword Mash Commentary</title>
+                <prism:doi>10.1093/infdis/jiag501</prism:doi>
+                <description>&lt;span class="paragraphSection"&gt;pediatric influenzabaloxavir marboxiloseltamivircomplications&lt;/span&gt;</description>
+              </item>
+              <item>
+                <title>Grant Dump Commentary</title>
+                <prism:doi>10.1093/cid/ciag750</prism:doi>
+                <description>&lt;span class="paragraphSection"&gt;NIH10.13039/501100012264R-202309-711901R01AI147321-01&lt;/span&gt;</description>
+              </item>
+            </channel></rss>
+        """.trimIndent()
+
+        val oupEntries = AuthorMetricsClient.parseJournalFeedXml(oupRss)
+        assertEquals(1, oupEntries.size)
+        assertEquals("10.1093/cid/ciag749", oupEntries[0].doi)
+        assertTrue(oupEntries[0].isFullAbstract)
+        assertEquals(
+            "Background: Asymptomatic tuberculosis in children aged <2 years remains uncertain across household contacts.",
+            oupEntries[0].description
+        )
+
+        val plosAtom = """
+            <feed>
+              <entry>
+                <title>Tuberculosis Granuloma Atlas</title>
+                <id>10.1371/journal.ppat.1014861</id>
+                <content type="html">&lt;p&gt;by Sunmin Song, Yuri Jung&lt;/p&gt;
+                Pulmonary tuberculosis is characterized by the formation of structured immune granulomas in human lung tissue.</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val plosEntries = AuthorMetricsClient.parseJournalFeedXml(plosAtom)
+        assertEquals(1, plosEntries.size)
+        assertEquals("10.1371/journal.ppat.1014861", plosEntries[0].doi)
+        assertTrue(plosEntries[0].isFullAbstract)
+        assertFalse(plosEntries[0].description.contains("by Sunmin Song"))
+        assertTrue(plosEntries[0].description.startsWith("Pulmonary tuberculosis is characterized"))
+    }
+
+    @Test
+    fun `filters empty corrections and infers LETTER badge from unambiguous reply titles`() {
+        val mockJson = """
+            {
+              "hitCount": 3,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "c1",
+                    "doi": "10.1093/ofid/corr1",
+                    "title": "Correction to: Vaccine Effectiveness Study.",
+                    "abstractText": "",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "Open Forum Infectious Diseases", "issn": "2328-8957" } },
+                    "pubTypeList": { "pubType": ["correction", "Corrected and Republished Article"] }
+                  },
+                  {
+                    "id": "c2",
+                    "doi": "10.1016/lancet/err1",
+                    "title": "Department of Error.",
+                    "abstractText": "",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "The Lancet", "issn": "0140-6736" } },
+                    "pubTypeList": { "pubType": ["Journal Article"] }
+                  },
+                  {
+                    "id": "c3",
+                    "doi": "10.1093/infdis/jiag619",
+                    "title": "Reply to Dhand et al.: Toward Trajectory in Host-Response Biosignatures.",
+                    "abstractText": "",
+                    "firstPublicationDate": "2026-12-24",
+                    "journalInfo": { "journal": { "title": "The Journal of Infectious Diseases", "issn": "0022-1899" } },
+                    "pubTypeList": { "pubType": ["Journal Article"] }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val client = EuropePmcClient()
+        val parsed = client.parseResponseJson(mockJson)
+        assertEquals(1, parsed.size)
+        assertEquals("10.1093/infdis/jiag619", parsed[0].doi)
+        assertEquals("LETTER", parsed[0].publicationType)
+    }
+
+    @Test
+    fun `filters articles without abstract when onlyWithAbstract is enabled`() {
+        val mixed = listOf(
+            sampleArticles[0],
+            sampleArticles[1].copy(description = ""),
+            sampleArticles[2].copy(description = "Excerpt: Opening paragraph from journal RSS.")
+        )
+        val filtered = FeedEngine.processFeed(
+            articles = mixed,
+            config = FeedConfig(maxDaysToKeep = 30, onlyWithAbstract = true),
+            today = today
+        )
+        assertEquals(listOf("a3", "a1"), filtered.map { it.id })
     }
 }
