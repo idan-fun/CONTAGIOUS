@@ -531,18 +531,73 @@ class ContagiousFeedTest {
     }
 
     @Test
-    fun `recovers missing abstract via PubMed and Crossref when Semantic Scholar and OpenAlex fail`() = runTest {
+    fun `parses Europe PMC fullTextXML structured abstract and body excerpt fallback`() {
+        val structuredXml = """
+            <article>
+              <front><article-meta>
+                <abstract>
+                  <title>Abstract</title>
+                  <sec id="s1"><title>Background</title><p>Excess visceral fat (&gt;130 cm<sup>2</sup>) increases risk.</p></sec>
+                  <sec id="s2"><title>Results</title><p>Correlation was strong (<italic>ρ</italic> = 0.426).</p></sec>
+                </abstract>
+              </article-meta></front>
+            </article>
+        """.trimIndent()
+        assertEquals(
+            "Background: Excess visceral fat (>130 cm2) increases risk.\nResults: Correlation was strong (ρ = 0.426).",
+            AuthorMetricsClient.parseEuropePmcFullTextXml(structuredXml)
+        )
+
+        val bodyOnlyXml = """
+            <article>
+              <body>
+                <p>Modern antiretroviral therapy has transformed HIV into a chronic condition managed over decades [<xref rid="B1" ref-type="bibr">1–3</xref>].</p>
+              </body>
+            </article>
+        """.trimIndent()
+        val excerpt = AuthorMetricsClient.parseEuropePmcFullTextXml(bodyOnlyXml)
+        assertEquals(
+            "Excerpt: Modern antiretroviral therapy has transformed HIV into a chronic condition managed over decades.",
+            excerpt
+        )
+        assertTrue(AuthorMetricsClient.isFallbackSummary(excerpt!!))
+        assertFalse(AuthorMetricsClient.isFullAbstract(excerpt))
+    }
+
+    @Test
+    fun `recovers missing abstracts via Crossref batch, PubMed, Europe PMC fullTextXML, and TLDR fallback`() = runTest {
         val server = MockWebServer()
-        // 1. Semantic Scholar returns 429
-        server.enqueue(MockResponse().setResponseCode(429).setBody("Too Many Requests"))
-        // 2. OpenAlex returns 429
-        server.enqueue(MockResponse().setResponseCode(429).setBody("Rate limit exceeded"))
-        // 3. PubMed XML returns abstract for pmid 1001 only
+        // 1. Semantic Scholar batch for a0, a1, a3 (a0 & a3 get TLDRs, none have full abstracts)
+        val s2Json = """
+            [
+              { "paperId": "p1", "authors": [], "abstract": null, "tldr": { "text": "TLDR should not beat Crossref." } },
+              { "paperId": "p2", "authors": [], "abstract": null, "tldr": null },
+              { "paperId": "p4", "authors": [], "abstract": null, "tldr": { "text": "Concise TLDR summary." } }
+            ]
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(s2Json))
+
+        // 2. Crossref batch returns abstract for a0 only (with JATS Abstract title)
+        val crossrefJson = """
+            {
+              "message": {
+                "items": [
+                  {
+                    "DOI": "10.1016/test1",
+                    "abstract": "<jats:title>Abstract</jats:title><jats:p>Recovered from &amp; Crossref.</jats:p>"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(crossrefJson))
+
+        // 3. PubMed XML returns abstract for a1 (pmid 1002)
         val pubMedXml = """
             <PubmedArticleSet>
               <PubmedArticle>
                 <MedlineCitation>
-                  <PMID Version="1">1001</PMID>
+                  <PMID Version="1">1002</PMID>
                   <Article>
                     <Abstract>
                       <AbstractText>Recovered from PubMed.</AbstractText>
@@ -553,15 +608,19 @@ class ContagiousFeedTest {
             </PubmedArticleSet>
         """.trimIndent()
         server.enqueue(MockResponse().setResponseCode(200).setBody(pubMedXml))
-        // 4. Crossref returns JATS XML abstract for remaining DOI 10.1016/test2
-        val crossrefJson = """
-            {
-              "message": {
-                "abstract": "<jats:p>Recovered from &amp; Crossref.</jats:p>"
-              }
-            }
+
+        // 4. Europe PMC fullTextXML returns abstract for a2 (pmcid PMC999999)
+        val epmcFullTextXml = """
+            <article>
+              <front><article-meta>
+                <abstract><p>Recovered from Europe PMC fullTextXML.</p></abstract>
+              </article-meta></front>
+            </article>
         """.trimIndent()
-        server.enqueue(MockResponse().setResponseCode(200).setBody(crossrefJson))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(epmcFullTextXml))
+
+        // 5. OpenAlex returns 429 for remaining DOI a3 -> falls back to S2 TLDR
+        server.enqueue(MockResponse().setResponseCode(429).setBody("Rate limit exceeded"))
         server.start()
 
         try {
@@ -569,15 +628,21 @@ class ContagiousFeedTest {
                 batchUrl = server.url("/paper/batch").toString(),
                 openAlexWorksUrl = server.url("/openalex/works").toString(),
                 pubMedEfetchUrl = server.url("/pubmed/efetch").toString(),
-                crossrefWorksUrl = server.url("/crossref/works").toString()
+                crossrefWorksUrl = server.url("/crossref/works").toString(),
+                epmcFullTextBaseUrl = server.url("/epmc").toString()
             )
             val input = listOf(
-                sampleArticles[0].copy(description = "", doi = "10.1016/test1", pmid = "1001"),
-                sampleArticles[1].copy(description = "", doi = "10.1016/test2", pmid = "1002")
+                sampleArticles[0].copy(description = "", doi = "10.1016/test1", pmid = "1001", pmcid = null),
+                sampleArticles[1].copy(description = "", doi = "10.1016/test2", pmid = "1002", pmcid = null),
+                sampleArticles[2].copy(description = "", doi = null, pmid = null, pmcid = "PMC999999"),
+                sampleArticles[3].copy(description = "", doi = "10.1016/test4", pmid = null, pmcid = null)
             )
             val enriched = client.enrichFirstAuthors(input)
-            assertEquals("Recovered from PubMed.", enriched[0].description)
-            assertEquals("Recovered from & Crossref.", enriched[1].description)
+            assertEquals("Recovered from & Crossref.", enriched[0].description)
+            assertEquals("Recovered from PubMed.", enriched[1].description)
+            assertEquals("Recovered from Europe PMC fullTextXML.", enriched[2].description)
+            assertEquals("Summary: Concise TLDR summary.", enriched[3].description)
+            assertEquals(5, server.requestCount)
         } finally {
             server.shutdown()
         }

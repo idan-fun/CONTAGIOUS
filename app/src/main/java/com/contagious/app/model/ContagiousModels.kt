@@ -52,6 +52,7 @@ data class Article(
     val categoryIds: List<String>,
     val doi: String? = null,
     val pmid: String? = null,
+    val pmcid: String? = null,
     val isOpenAccess: Boolean = false,
     val firstAuthorProfileUrl: String? = null,
     val firstAuthorHIndex: Int? = null,
@@ -791,7 +792,8 @@ object FeedEngine {
         "Significance",
         "Limitations",
         "Funding",
-        "Summary"
+        "Summary",
+        "Excerpt"
     )
 
     private val ABSTRACT_SECTION_REGEX: Regex = run {
