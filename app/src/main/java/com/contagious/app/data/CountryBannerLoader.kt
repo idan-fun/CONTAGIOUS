@@ -34,8 +34,6 @@ object CountryBannerLoader {
         countryCode: String?
     ): ImageBitmap? {
         val cc = countryCode?.trim()?.lowercase(Locale.US)?.takeIf { it.length == 2 } ?: return null
-        if (cc == "il") return null
-
         memoryCache[cc]?.let { return it }
         val missedTs = missingAt[cc]
         if (missedTs != null && (System.currentTimeMillis() - missedTs) < MISSING_TTL_MS) {
