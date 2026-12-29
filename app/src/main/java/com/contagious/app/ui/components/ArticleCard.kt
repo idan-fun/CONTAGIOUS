@@ -57,6 +57,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -336,6 +337,8 @@ fun ArticleCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             // Description / Abstract with bold section titles
+            val hasRealAbstract = article.description.isNotBlank() && !article.description.trimStart().startsWith("Recently published in ")
+            if (hasRealAbstract) {
             val formattedDescription: AnnotatedString = remember(article.description) {
                 buildFormattedAbstract(article.description)
             }
@@ -357,6 +360,14 @@ fun ArticleCard(
                     modifier = Modifier
                         .padding(top = 4.dp)
                         .clickable { expanded = !expanded }
+                )
+            }
+            } else {
+                Text(
+                    text = "No abstract provided by publisher — tap Full Text to read.",
+                    color = ContagiousColors.TextMuted,
+                    fontSize = (12f * fontScale).sp,
+                    fontStyle = FontStyle.Italic
                 )
             }
 
