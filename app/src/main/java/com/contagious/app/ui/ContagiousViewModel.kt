@@ -55,7 +55,10 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var fetchJob: Job? = null
     private var silentRefreshJob: Job? = null
     private var remoteSearchJob: Job? = null
+    private var firstWaveEnrichJob: Job? = null
     private var enrichAuthorsJob: Job? = null
+    private var enrichSearchJob: Job? = null
+    private val sessionEnrichedIds = mutableSetOf<String>()
     private var lastFetchedSignature: String? = null
     private var lastSuccessfulFetchAtMs: Long = 0L
 
@@ -75,8 +78,14 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             _savedArticles.value = initialSaved
             val initialConfig = prefs.configFlow.first()
             applyState(config = initialConfig, articles = _rawArticles.value, saved = initialSaved)
-            if (cached.any { AuthorMetricsClient.isPlaceholderDescription(it.description) }) {
-                enrichAuthorsInBackground(cached, persistCache = true)
+            val prioritizedCached = prioritizedMissingForEnrichment(
+                articles = cached,
+                config = initialConfig,
+                searchQuery = "",
+                skipAlreadyAttempted = false
+            )
+            if (prioritizedCached.isNotEmpty()) {
+                enrichAuthorsInBackground(prioritizedCached, persistCache = true)
             }
             refreshFeed(force = true)
 
@@ -87,6 +96,20 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                         articles = _rawArticles.value,
                         saved = _savedArticles.value
                     )
+                    if (fetchJob?.isActive != true &&
+                        firstWaveEnrichJob?.isActive != true &&
+                        enrichAuthorsJob?.isActive != true
+                    ) {
+                        val newlyVisible = prioritizedMissingForEnrichment(
+                            articles = _rawArticles.value,
+                            config = latestConfig,
+                            searchQuery = _uiState.value.searchQuery,
+                            skipAlreadyAttempted = true
+                        )
+                        if (newlyVisible.isNotEmpty()) {
+                            enrichAuthorsInBackground(newlyVisible, persistCache = true)
+                        }
+                    }
                 }
             }
             launch {
@@ -183,27 +206,60 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun needsEnrichment(article: Article): Boolean {
+        if (AuthorMetricsClient.isPlaceholderDescription(article.description)) return true
+        val hasLookupId = !article.doi.isNullOrBlank() || !article.pmid.isNullOrBlank()
+        return hasLookupId && (article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank())
+    }
+
+    private fun prioritizedMissingForEnrichment(
+        articles: List<Article>,
+        config: FeedConfig,
+        searchQuery: String,
+        skipAlreadyAttempted: Boolean,
+        extraPriorityIds: Set<String> = emptySet()
+    ): List<Article> {
+        val effectiveSeenIds = if (extraPriorityIds.isEmpty()) {
+            sessionPreviouslySeenIds
+        } else {
+            sessionPreviouslySeenIds - extraPriorityIds
+        }
+        return FeedEngine.prioritizeForEnrichment(
+            articles = articles,
+            config = config,
+            previouslySeenIds = effectiveSeenIds,
+            searchQuery = searchQuery
+        ).filter { article ->
+            needsEnrichment(article) && (!skipAlreadyAttempted || article.id !in sessionEnrichedIds)
+        }
+    }
+
+    private suspend fun publishEnrichedSnapshot(snapshot: List<Article>, persistCache: Boolean) {
+        val merged = mergeEnrichedSnapshot(_rawArticles.value, snapshot)
+        if (merged != _rawArticles.value) {
+            _rawArticles.value = merged
+            if (persistCache) {
+                prefs.saveCachedArticles(merged)
+            }
+            applyState(articles = merged)
+        }
+    }
+
+    private fun launchEnrichment(articles: List<Article>, persistCache: Boolean): Job {
+        articles.forEach { sessionEnrichedIds.add(it.id) }
+        return viewModelScope.launch {
+            val enriched = authorMetricsClient.enrichFirstAuthors(
+                articles = articles,
+                onProgress = { partial -> publishEnrichedSnapshot(partial, persistCache) }
+            )
+            publishEnrichedSnapshot(enriched, persistCache)
+        }
+    }
+
     private fun enrichAuthorsInBackground(articles: List<Article>, persistCache: Boolean) {
         if (articles.isEmpty()) return
         enrichAuthorsJob?.cancel()
-        enrichAuthorsJob = viewModelScope.launch {
-            suspend fun publish(snapshot: List<Article>) {
-                val merged = mergeEnrichedSnapshot(_rawArticles.value, snapshot)
-                if (merged != _rawArticles.value) {
-                    _rawArticles.value = merged
-                    if (persistCache) {
-                        prefs.saveCachedArticles(merged)
-                    }
-                    applyState(articles = merged)
-                }
-            }
-
-            val enriched = authorMetricsClient.enrichFirstAuthors(
-                articles = articles,
-                onProgress = { partial -> publish(partial) }
-            )
-            publish(enriched)
-        }
+        enrichAuthorsJob = launchEnrichment(articles, persistCache)
     }
 
     private fun applyState(
@@ -245,8 +301,14 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
         fetchJob?.cancel()
         silentRefreshJob?.cancel()
+        firstWaveEnrichJob?.cancel()
+        enrichAuthorsJob?.cancel()
+        if (force) {
+            sessionEnrichedIds.clear()
+        }
         fetchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, isLoadingMore = false, errorMessage = null) }
+            var startedFirstWaveEnrichment = false
             client.fetchArticlesProgressively(currentConfig).collect { progress ->
                 if (progress.isOfflineSample && _rawArticles.value.isNotEmpty()) {
                     // Keep previously cached live articles if available, only show brief notice
@@ -302,11 +364,33 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
 
-                if (!progress.isLoadingMore && !progress.isOfflineSample && mergedArticles.isNotEmpty()) {
-                    lastSuccessfulFetchAtMs = System.currentTimeMillis()
-                    prefs.saveCachedArticles(mergedArticles)
-                    prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
-                    enrichAuthorsInBackground(mergedArticles, persistCache = true)
+                if (!progress.isOfflineSample && mergedArticles.isNotEmpty()) {
+                    if (progress.isLoadingMore && !startedFirstWaveEnrichment) {
+                        // Start enriching the newest visible wave immediately instead of waiting for older slices
+                        startedFirstWaveEnrichment = true
+                        val firstWaveTargets = prioritizedMissingForEnrichment(
+                            articles = mergedArticles,
+                            config = latestConfig,
+                            searchQuery = latestSearch,
+                            skipAlreadyAttempted = true
+                        )
+                        if (firstWaveTargets.isNotEmpty()) {
+                            firstWaveEnrichJob = launchEnrichment(firstWaveTargets, persistCache = true)
+                        }
+                    } else if (!progress.isLoadingMore) {
+                        lastSuccessfulFetchAtMs = System.currentTimeMillis()
+                        prefs.saveCachedArticles(mergedArticles)
+                        prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
+                        val remainingTargets = prioritizedMissingForEnrichment(
+                            articles = mergedArticles,
+                            config = latestConfig,
+                            searchQuery = latestSearch,
+                            skipAlreadyAttempted = true
+                        )
+                        if (remainingTargets.isNotEmpty()) {
+                            enrichAuthorsInBackground(remainingTargets, persistCache = true)
+                        }
+                    }
                 }
             }
         }
@@ -339,6 +423,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         val sig = querySignature(currentConfig)
 
         silentRefreshJob = viewModelScope.launch {
+            var startedSilentFirstWave = false
             client.fetchArticlesProgressively(currentConfig).collect { progress ->
                 if (progress.isOfflineSample) return@collect
                 if (progress.articles.isEmpty()) return@collect
@@ -360,12 +445,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     .filter { it !in existingIds }
                     .toSet()
 
+                val latestConfig = _uiState.value.config
+                val latestSearch = _uiState.value.searchQuery
+
                 if (newlyAddedIds.isNotEmpty()) {
                     _rawArticles.value = mergedArticles
                     lastFetchedSignature = sig
 
-                    val latestConfig = _uiState.value.config
-                    val latestSearch = _uiState.value.searchQuery
                     val processed = FeedEngine.processFeed(
                         articles = mergedArticles,
                         config = latestConfig,
@@ -393,6 +479,21 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                             }
                         )
                     }
+
+                    if (progress.isLoadingMore && !startedSilentFirstWave) {
+                        startedSilentFirstWave = true
+                        val newTargets = prioritizedMissingForEnrichment(
+                            articles = mergedArticles,
+                            config = latestConfig,
+                            searchQuery = latestSearch,
+                            skipAlreadyAttempted = true,
+                            extraPriorityIds = newlyAddedIds
+                        )
+                        if (newTargets.isNotEmpty()) {
+                            firstWaveEnrichJob?.cancel()
+                            firstWaveEnrichJob = launchEnrichment(newTargets, persistCache = true)
+                        }
+                    }
                 }
 
                 if (!progress.isLoadingMore && !progress.isOfflineSample) {
@@ -400,11 +501,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     if (newlyAddedIds.isNotEmpty()) {
                         prefs.saveCachedArticles(mergedArticles)
                         prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
-                        enrichAuthorsInBackground(mergedArticles, persistCache = true)
-                    } else if (mergedArticles.any { AuthorMetricsClient.isPlaceholderDescription(it.description) } &&
-                        enrichAuthorsJob?.isActive != true
-                    ) {
-                        enrichAuthorsInBackground(mergedArticles, persistCache = true)
+                    }
+                    if (newlyAddedIds.isNotEmpty() || enrichAuthorsJob?.isActive != true) {
+                        val remainingTargets = prioritizedMissingForEnrichment(
+                            articles = mergedArticles,
+                            config = latestConfig,
+                            searchQuery = latestSearch,
+                            skipAlreadyAttempted = true,
+                            extraPriorityIds = newlyAddedIds
+                        )
+                        if (remainingTargets.isNotEmpty()) {
+                            enrichAuthorsInBackground(remainingTargets, persistCache = true)
+                        }
                     }
                 }
             }
@@ -432,8 +540,20 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 _rawArticles.value.forEach { existing ->
                     merged.putIfAbsent(existing.id, existing)
                 }
-                _rawArticles.value = merged.values.toList()
-                applyState(articles = _rawArticles.value, searchQuery = query)
+                val mergedList = merged.values.toList()
+                _rawArticles.value = mergedList
+                applyState(articles = mergedList, searchQuery = query)
+
+                val searchTargets = prioritizedMissingForEnrichment(
+                    articles = mergedList,
+                    config = _uiState.value.config,
+                    searchQuery = query,
+                    skipAlreadyAttempted = true
+                )
+                if (searchTargets.isNotEmpty()) {
+                    enrichSearchJob?.cancel()
+                    enrichSearchJob = launchEnrichment(searchTargets, persistCache = false)
+                }
             }
             _uiState.update { it.copy(isSearchingRemote = false) }
         }

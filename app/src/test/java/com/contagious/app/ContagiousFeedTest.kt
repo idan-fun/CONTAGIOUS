@@ -821,4 +821,29 @@ class ContagiousFeedTest {
         )
         assertEquals(listOf("a3", "a1"), filtered.map { it.id })
     }
+
+    @Test
+    fun `prioritizes unseen filtered articles for enrichment even when onlyWithAbstract is enabled`() {
+        val articles = listOf(
+            sampleArticles[0].copy(id = "seen_high_if", description = ""), // lancet_id, IF 36.4, seen
+            sampleArticles[1].copy(id = "new_top_if", description = ""),   // nejm, IF 96.2, unseen
+            sampleArticles[2].copy(id = "new_low_if", description = ""),   // eid, IF 7.2, unseen
+            sampleArticles[0].copy(id = "removed_item", description = ""), // removed -> excluded
+            sampleArticles[3].copy(id = "too_old", description = "")       // older than 30d -> excluded
+        )
+        val config = FeedConfig(
+            maxDaysToKeep = 30,
+            sortOption = SortOption.IMPACT_FACTOR_DESC,
+            removedArticleIds = setOf("removed_item"),
+            onlyWithAbstract = true
+        )
+        val prioritized = FeedEngine.prioritizeForEnrichment(
+            articles = articles,
+            config = config,
+            previouslySeenIds = setOf("seen_high_if"),
+            today = today
+        )
+        // Unseen eligible items first (sorted by IF desc), then seen eligible items; removed/too_old excluded
+        assertEquals(listOf("new_top_if", "new_low_if", "seen_high_if"), prioritized.map { it.id })
+    }
 }

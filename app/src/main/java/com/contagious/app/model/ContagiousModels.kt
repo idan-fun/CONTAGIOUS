@@ -720,6 +720,34 @@ object FeedEngine {
     }
 
     /**
+     * Orders articles for background abstract & author-metric enrichment:
+     * 1. New (unseen) articles matching the active filters (in the active sort order)
+     * 2. Remaining visible articles matching the active filters (in the active sort order)
+     *
+     * Always evaluates eligibility with [FeedConfig.onlyWithAbstract] disabled so articles
+     * currently missing an abstract still get enriched and can appear once recovered.
+     * Removed, saved, and filtered-out articles are excluded so enrichment budget goes to
+     * what the user is actually viewing.
+     */
+    fun prioritizeForEnrichment(
+        articles: List<Article>,
+        config: FeedConfig,
+        previouslySeenIds: Set<String>,
+        searchQuery: String = "",
+        today: LocalDate = LocalDate.now()
+    ): List<Article> {
+        val eligible = processFeed(
+            articles = articles,
+            config = config.copy(onlyWithAbstract = false),
+            searchQuery = searchQuery,
+            today = today
+        )
+        if (previouslySeenIds.isEmpty()) return eligible
+        val (seen, unseen) = eligible.partition { it.id in previouslySeenIds }
+        return unseen + seen
+    }
+
+    /**
      * Builds a clean plain-text summary of saved articles for sharing to any Android app.
      */
     fun buildSavedArticlesShareText(
