@@ -186,8 +186,8 @@ object CountryFlagColors {
         Regex("\\b(ecuador|quito|guayaquil|galapagos|galápagos)\\b") to "EC",
         Regex("\\b(slovakia|slovak republic|bratislava|kosice|košice)\\b") to "SK",
         Regex("\\b(slovenia|ljubljana|maribor)\\b") to "SI",
-        Regex (",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
-        Regex("\\b(california|massachusetts|new york|texas|maryland|pennsylvania|washington|north carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|new jersey|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|cdc|nih)\\b") to "US"
+        Regex(",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
+        Regex("\\b(california|massachusetts|new york|texas|maryland|pennsylvania|washington|north carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|new jersey|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|cdc|nih)\\b") to "US"
     )
 
     private val tldMap: Map<String, String> = mapOf(

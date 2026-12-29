@@ -777,7 +777,7 @@ class AuthorMetricsClient(
             index to externalId
         }
         val missingFullForOpenAlex = updated.mapIndexedNotNull { idx, art ->
-            if (!isFullAbstract(art.description) && !art.doi.isNullOrBlank()) {
+            if ((!isFullAbstract(art.description) || art.firstAuthorCountryCode.isNullOrBlank()) && !art.doi.isNullOrBlank()) {
                 idx to art.doi.trim()
             } else null
         }
@@ -793,7 +793,7 @@ class AuthorMetricsClient(
                 }
             }
             val openAlexDeferred = async {
-                buildMap<String, String> {
+                buildMap<String, OpenAlexEnrichment> {
                     missingFullForOpenAlex.chunked(OPENALEX_BATCH_SIZE).forEach { chunk ->
                         runCatching { fetchOpenAlexAbstracts(chunk.map { it.second }) }
                             .getOrNull()
@@ -846,9 +846,16 @@ class AuthorMetricsClient(
 
         // OpenAlex full abstracts (can upgrade empty descriptions or fallback excerpts/summaries)
         missingFullForOpenAlex.forEach { (idx, doi) ->
-            val found = openAlexMap[doi.lowercase()]
-            if (!found.isNullOrBlank() && !isFullAbstract(updated[idx].description)) {
-                updated[idx] = updated[idx].copy(description = found)
+            val found = openAlexMap[doi.lowercase()] ?: return@forEach
+            val current = updated[idx]
+            val nextDesc = if (!found.abstractText.isNullOrBlank() && !isFullAbstract(current.description)) {
+                found.abstractText
+            } else current.description
+            val nextCountry = if (current.firstAuthorCountryCode.isNullOrBlank() && !found.countryCode.isNullOrBlank()) {
+                found.countryCode
+            } else current.firstAuthorCountryCode
+            if (nextDesc != current.description || nextCountry != current.firstAuthorCountryCode) {
+                updated[idx] = current.copy(description = nextDesc, firstAuthorCountryCode = nextCountry)
             }
         }
 
@@ -998,11 +1005,11 @@ class AuthorMetricsClient(
         }
     }
 
-    private fun fetchOpenAlexAbstracts(dois: List<String>): Map<String, String> {
+    private fun fetchOpenAlexAbstracts(dois: List<String>): Map<String, OpenAlexEnrichment> {
         val filter = "doi:" + dois.joinToString("|") { it.lowercase() }
         val url = openAlexWorksUrl.toHttpUrl().newBuilder()
             .addQueryParameter("filter", filter)
-            .addQueryParameter("select", "doi,abstract_inverted_index")
+            .addQueryParameter("select", "doi,abstract_inverted_index,authorships")
             .addQueryParameter("per-page", dois.size.toString())
             .build()
         val request = Request.Builder()
@@ -1025,8 +1032,10 @@ class AuthorMetricsClient(
                     ?.lowercase()
                     ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 val abstract = reconstructOpenAlexAbstract(work.abstractInvertedIndex)
-                    .takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                doi to abstract
+                    .takeIf { it.isNotBlank() }
+                val country = (work.authorships.firstOrNull()?.countries?.firstOrNull() ?: work.authorships.firstOrNull()?.institutions?.firstOrNull { !it.countryCode.isNullOrBlank() }?.countryCode)?.trim()?.uppercase()?.takeIf { it.length == 2 }
+                if (abstract == null && country == null) return@mapNotNull null
+                doi to OpenAlexEnrichment(abstractText = abstract, countryCode = country)
             }.toMap()
         }
     }
@@ -1201,7 +1210,24 @@ private data class OpenAlexWorksResponse(
 @Serializable
 private data class OpenAlexWorkDto(
     val doi: String? = null,
-    @SerialName("abstract_inverted_index") val abstractInvertedIndex: Map<String, List<Int>>? = null
+    @SerialName("abstract_inverted_index") val abstractInvertedIndex: Map<String, List<Int>>? = null,
+    val authorships: List<OpenAlexAuthorshipDto> = emptyList()
+)
+
+@Serializable
+private data class OpenAlexAuthorshipDto(
+    val countries: List<String> = emptyList(),
+    val institutions: List<OpenAlexInstitutionDto> = emptyList()
+)
+
+@Serializable
+private data class OpenAlexInstitutionDto(
+    @SerialName("country_code") val countryCode: String? = null
+)
+
+private data class OpenAlexEnrichment(
+    val abstractText: String? = null,
+    val countryCode: String? = null
 )
 
 @Serializable
