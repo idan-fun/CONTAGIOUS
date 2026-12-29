@@ -190,7 +190,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
-                publicationType = mergedPublicationType
+                publicationType = mergedPublicationType,
+                keywords = incoming.keywords.ifEmpty { existing.keywords }
             )
         } else {
             incoming

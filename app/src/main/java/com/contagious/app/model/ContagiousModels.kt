@@ -58,7 +58,8 @@ data class Article(
     val firstAuthorHIndex: Int? = null,
     val firstAuthorCountryCode: String? = null,
     val citedByCount: Int = 0,
-    val publicationType: String? = null
+    val publicationType: String? = null,
+    val keywords: List<String> = emptyList()
 ) {
     fun publishedLocalDate(): LocalDate? = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull()
 }
@@ -660,7 +661,8 @@ object FeedEngine {
                         article.description.lowercase().contains(normalizedSearch) ||
                         article.firstAuthor.lowercase().contains(normalizedSearch) ||
                         article.journalName.lowercase().contains(normalizedSearch) ||
-                        (article.publicationType?.lowercase()?.contains(normalizedSearch) == true)
+                        (article.publicationType?.lowercase()?.contains(normalizedSearch) == true) ||
+                        article.keywords.any { it.lowercase().contains(normalizedSearch) }
                 }
             }
             .distinctBy { it.id }
@@ -827,7 +829,8 @@ object FeedEngine {
         "Funding",
         "Summary",
         "Excerpt",
-        "Comment on"
+        "Comment on",
+        "Keywords"
     )
 
     private val ABSTRACT_SECTION_REGEX: Regex = run {

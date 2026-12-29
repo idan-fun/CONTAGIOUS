@@ -846,4 +846,73 @@ class ContagiousFeedTest {
         // Unseen eligible items first (sorted by IF desc), then seen eligible items; removed/too_old excluded
         assertEquals(listOf("new_top_if", "new_low_if", "seen_high_if"), prioritized.map { it.id })
     }
+
+    @Test
+    fun `parses author keywords from Europe PMC and PubMed without defeating onlyWithAbstract filter`() {
+        val mockJson = """
+            {
+              "hitCount": 1,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "43242110",
+                    "pmid": "43242110",
+                    "doi": "10.1093/infdis/jiag501",
+                    "title": "Baloxavir Treatment of Children With Influenza.",
+                    "abstractText": "",
+                    "firstPublicationDate": "2026-12-26",
+                    "journalInfo": { "journal": { "title": "The Journal of Infectious Diseases", "issn": "0022-1899" } },
+                    "keywordList": { "keyword": ["Complications", "Oseltamivir", "oseltamivir", "Baloxavir Marboxil"] }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = EuropePmcClient().parseResponseJson(mockJson)
+        assertEquals(1, parsed.size)
+        val article = parsed.first()
+        assertEquals(listOf("Complications", "Oseltamivir", "Baloxavir Marboxil"), article.keywords)
+
+        // Keywords: heading is bolded by FeedEngine
+        val displayText = "Keywords: ${article.keywords.joinToString(" · ")}"
+        val headings = FeedEngine.findAbstractSectionRanges(displayText)
+            .map { displayText.substring(it.first, it.last + 1) }
+        assertEquals(listOf("Keywords:"), headings)
+
+        // Search matches keywords, while onlyWithAbstract still excludes keyword-only items
+        val searchResult = FeedEngine.processFeed(
+            articles = listOf(article),
+            config = FeedConfig(maxDaysToKeep = 30, onlyWithAbstract = false),
+            searchQuery = "oseltamivir",
+            today = today
+        )
+        assertEquals(1, searchResult.size)
+
+        val abstractOnlyResult = FeedEngine.processFeed(
+            articles = listOf(article),
+            config = FeedConfig(maxDaysToKeep = 30, onlyWithAbstract = true),
+            today = today
+        )
+        assertTrue(abstractOnlyResult.isEmpty())
+
+        // PubMed XML <Keyword> extraction
+        val pubMedXml = """
+            <PubmedArticleSet>
+              <PubmedArticle>
+                <MedlineCitation>
+                  <PMID Version="1">43226670</PMID>
+                  <Article><ArticleTitle>Structural Vulnerability.</ArticleTitle></Article>
+                  <KeywordList>
+                    <Keyword>Tuberculosis</Keyword>
+                    <Keyword>HIV</Keyword>
+                    <Keyword>hiv</Keyword>
+                  </KeywordList>
+                </MedlineCitation>
+              </PubmedArticle>
+            </PubmedArticleSet>
+        """.trimIndent()
+        val pmBatch = AuthorMetricsClient.parsePubMedXml(pubMedXml)
+        assertEquals(listOf("Tuberculosis", "HIV"), pmBatch.keywordsByPmid["43226670"])
+    }
 }
