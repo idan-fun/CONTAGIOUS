@@ -422,11 +422,9 @@ class EuropePmcClient(
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
         val publicationType = extractEvidencePublicationType(item)
         val rawAbstract = cleanMarkup(item.abstractText)
-        val description = if (rawAbstract.isNotBlank()) {
-            rawAbstract
-        } else {
-            "Recently published in ${matchedJournal.name}. Open the full text for methodology, clinical findings, and supporting data."
-        }
+        val isErratum = item.pubTypeList?.pubType.orEmpty().any { it.contains("erratum", ignoreCase = true) }
+        if (isErratum && rawAbstract.isBlank()) return null
+        val description = rawAbstract
 
         val fullTextUrl = resolveFullTextUrl(item) ?: return null
         val pubDate = normalizeDate(item.firstPublicationDate, item.pubYear)

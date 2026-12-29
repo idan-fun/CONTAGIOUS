@@ -134,7 +134,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun mergeArticleMetadata(incoming: Article, existing: Article?): Article {
         return if (existing != null) {
+            val mergedDescription = when {
+                !AuthorMetricsClient.isPlaceholderDescription(incoming.description) -> incoming.description
+                !AuthorMetricsClient.isPlaceholderDescription(existing.description) -> existing.description
+                else -> ""
+            }
             incoming.copy(
+                description = mergedDescription,
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
