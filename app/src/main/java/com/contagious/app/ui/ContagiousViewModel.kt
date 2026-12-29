@@ -8,6 +8,7 @@ import com.contagious.app.data.CitationsResult
 import com.contagious.app.data.EuropePmcClient
 import com.contagious.app.data.PreferencesRepository
 import com.contagious.app.model.Article
+import com.contagious.app.model.AuthorProfile
 import com.contagious.app.model.CitingArticle
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
@@ -42,7 +43,11 @@ data class ContagiousUiState(
     val citationsSheetItems: List<CitingArticle> = emptyList(),
     val citationsSheetTotalCount: Int = 0,
     val isLoadingCitations: Boolean = false,
-    val citationsErrorMessage: String? = null
+    val citationsErrorMessage: String? = null,
+    val authorSheetArticle: Article? = null,
+    val authorSheetProfile: AuthorProfile? = null,
+    val isLoadingAuthorProfile: Boolean = false,
+    val authorProfileErrorMessage: String? = null
 )
 
 class ContagiousViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,8 +71,10 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var enrichAuthorsJob: Job? = null
     private var enrichSearchJob: Job? = null
     private var citationsJob: Job? = null
+    private var authorProfileJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
     private val citationsCache = mutableMapOf<String, CitationsResult>()
+    private val authorProfileCache = mutableMapOf<String, AuthorProfile>()
     private var lastFetchedSignature: String? = null
     private var lastSuccessfulFetchAtMs: Long = 0L
 
@@ -197,7 +204,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 pmcid = incoming.pmcid ?: existing.pmcid,
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
+                firstAuthorOrcidUrl = incoming.firstAuthorOrcidUrl ?: existing.firstAuthorOrcidUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                firstAuthorAffiliation = incoming.firstAuthorAffiliation ?: existing.firstAuthorAffiliation,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
                 publicationType = mergedPublicationType,
                 keywords = incoming.keywords.ifEmpty { existing.keywords },
@@ -759,6 +768,125 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 citationsSheetTotalCount = 0,
                 isLoadingCitations = false,
                 citationsErrorMessage = null
+            )
+        }
+    }
+
+    private fun authorCacheKey(article: Article): String {
+        val s2Id = FeedEngine.extractSemanticScholarAuthorId(article.firstAuthorProfileUrl)
+        val orcidId = FeedEngine.extractOrcidId(article.firstAuthorOrcidUrl)
+            ?: FeedEngine.extractOrcidId(article.firstAuthorProfileUrl)
+        return listOfNotNull(
+            s2Id?.let { "s2:$it" },
+            orcidId?.let { "orcid:$it" },
+            "name:${article.firstAuthor.trim().lowercase()}",
+            "art:${article.id}"
+        ).joinToString("|")
+    }
+
+    fun openAuthorSheet(article: Article) {
+        authorProfileJob?.cancel()
+        val cacheKey = authorCacheKey(article)
+        val cached = authorProfileCache[cacheKey]
+        if (cached != null) {
+            _uiState.update {
+                it.copy(
+                    authorSheetArticle = article,
+                    authorSheetProfile = cached,
+                    isLoadingAuthorProfile = false,
+                    authorProfileErrorMessage = null
+                )
+            }
+            return
+        }
+
+        val initialProfile = FeedEngine.buildInitialAuthorProfile(article)
+        _uiState.update {
+            it.copy(
+                authorSheetArticle = article,
+                authorSheetProfile = initialProfile,
+                isLoadingAuthorProfile = true,
+                authorProfileErrorMessage = null
+            )
+        }
+
+        authorProfileJob = viewModelScope.launch {
+            val s2AuthorId = FeedEngine.extractSemanticScholarAuthorId(article.firstAuthorProfileUrl)
+            val s2Result = if (s2AuthorId != null) {
+                authorMetricsClient.fetchAuthorDetails(authorId = s2AuthorId, excludeArticle = article)
+            } else {
+                null
+            }
+
+            val resolvedOrcidUrl = initialProfile.orcidUrl ?: s2Result?.orcidUrl
+            val orcidId = FeedEngine.extractOrcidId(resolvedOrcidUrl)
+
+            val needEpmcPapers = s2Result == null || s2Result.papers.isEmpty()
+            val epmcResult = if (needEpmcPapers) {
+                client.fetchAuthorPapers(article = article, orcidId = orcidId)
+            } else {
+                null
+            }
+
+            val papers = when {
+                s2Result != null && s2Result.papers.isNotEmpty() -> s2Result.papers
+                epmcResult != null -> epmcResult.papers
+                else -> emptyList()
+            }
+            val isNameFallback = when {
+                s2Result != null && s2Result.papers.isNotEmpty() -> false
+                epmcResult != null -> epmcResult.isNameSearchFallback
+                else -> s2AuthorId == null && orcidId == null
+            }
+            val resolvedPaperCount = s2Result?.paperCount
+                ?: epmcResult?.takeIf { !it.isNameSearchFallback && it.totalCount > 0 }?.totalCount
+
+            val errorMessage = if (papers.isEmpty()) {
+                epmcResult?.errorMessage ?: s2Result?.errorMessage
+            } else {
+                null
+            }
+
+            val enrichedProfile = initialProfile.copy(
+                affiliation = initialProfile.affiliation ?: s2Result?.affiliation,
+                hIndex = s2Result?.hIndex ?: initialProfile.hIndex,
+                paperCount = resolvedPaperCount,
+                citationCount = s2Result?.citationCount,
+                semanticScholarUrl = s2Result?.semanticScholarUrl ?: initialProfile.semanticScholarUrl,
+                orcidUrl = resolvedOrcidUrl,
+                papers = papers,
+                isNameSearchFallback = isNameFallback
+            )
+
+            if (errorMessage == null) {
+                authorProfileCache[cacheKey] = enrichedProfile
+            }
+
+            _uiState.update { state ->
+                if (state.authorSheetArticle?.id != article.id) return@update state
+                state.copy(
+                    authorSheetProfile = enrichedProfile,
+                    isLoadingAuthorProfile = false,
+                    authorProfileErrorMessage = errorMessage
+                )
+            }
+        }
+    }
+
+    fun retryAuthorSheet() {
+        val article = _uiState.value.authorSheetArticle ?: return
+        authorProfileCache.remove(authorCacheKey(article))
+        openAuthorSheet(article)
+    }
+
+    fun dismissAuthorSheet() {
+        authorProfileJob?.cancel()
+        _uiState.update {
+            it.copy(
+                authorSheetArticle = null,
+                authorSheetProfile = null,
+                isLoadingAuthorProfile = false,
+                authorProfileErrorMessage = null
             )
         }
     }

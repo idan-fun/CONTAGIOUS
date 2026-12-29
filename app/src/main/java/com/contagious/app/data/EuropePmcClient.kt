@@ -1,6 +1,7 @@
 package com.contagious.app.data
 
 import com.contagious.app.model.Article
+import com.contagious.app.model.AuthorPaper
 import com.contagious.app.model.CitingArticle
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
@@ -42,6 +43,13 @@ data class FetchFeedProgress(
 data class CitationsResult(
     val citations: List<CitingArticle>,
     val totalCount: Int = citations.size,
+    val errorMessage: String? = null
+)
+
+data class AuthorPapersResult(
+    val papers: List<AuthorPaper>,
+    val totalCount: Int = papers.size,
+    val isNameSearchFallback: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -402,6 +410,114 @@ class EuropePmcClient(
         )
     }
 
+    /**
+     * Fetches recent publications for [article]'s first author from Europe PMC.
+     * Uses exact `AUTHORID:"<orcid>"` matching when [orcidId] is available, falling back to
+     * `AUTH:"<name>"` name matching otherwise.
+     */
+    suspend fun fetchAuthorPapers(
+        article: Article,
+        orcidId: String? = null,
+        pageSize: Int = 15
+    ): AuthorPapersResult = withContext(Dispatchers.IO) {
+        val cleanOrcid = orcidId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanName = article.firstAuthor.trim().replace("\"", "")
+        if (cleanOrcid == null && (cleanName.isBlank() || cleanName.equals("Research Consortium", ignoreCase = true))) {
+            return@withContext AuthorPapersResult(
+                papers = emptyList(),
+                totalCount = 0,
+                isNameSearchFallback = true
+            )
+        }
+        val query = if (cleanOrcid != null) {
+            "AUTHORID:\"$cleanOrcid\""
+        } else {
+            "AUTH:\"$cleanName\""
+        }
+        val isNameFallback = cleanOrcid == null
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("resultType", "lite")
+            .addQueryParameter("pageSize", (pageSize + 1).coerceIn(1, 50).toString())
+            .addQueryParameter("format", "json")
+            .addQueryParameter("sort", "P_PDATE_D desc")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed)")
+            .build()
+
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Europe PMC HTTP ${response.code}")
+                }
+                val body = response.body?.string().orEmpty()
+                parseAuthorPapersJson(
+                    jsonText = body,
+                    excludeArticle = article,
+                    isNameSearchFallback = isNameFallback,
+                    maxPapers = pageSize
+                )
+            }
+        }.getOrElse { err ->
+            AuthorPapersResult(
+                papers = emptyList(),
+                totalCount = 0,
+                isNameSearchFallback = isNameFallback,
+                errorMessage = err.message ?: "Unable to load publications"
+            )
+        }
+    }
+
+    internal fun parseAuthorPapersJson(
+        jsonText: String,
+        excludeArticle: Article? = null,
+        isNameSearchFallback: Boolean = false,
+        maxPapers: Int = 15
+    ): AuthorPapersResult {
+        if (jsonText.isBlank()) {
+            return AuthorPapersResult(emptyList(), 0, isNameSearchFallback)
+        }
+        val parsed = json.decodeFromString<EpmcSearchResponse>(jsonText)
+        val excludeDoi = excludeArticle?.doi?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val excludePmid = excludeArticle?.pmid?.trim()?.takeIf { it.isNotEmpty() }
+        val excludeTitle = excludeArticle?.title?.trim()?.lowercase()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
+
+        val papers = parsed.resultList?.result.orEmpty().mapNotNull { item ->
+            val title = cleanMarkup(item.title).replace('\n', ' ').trim().trimEnd('.')
+            if (title.isBlank()) return@mapNotNull null
+            val itemDoi = item.doi?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val itemPmid = item.pmid?.trim()?.takeIf { it.isNotEmpty() }
+            if ((excludeDoi != null && itemDoi == excludeDoi) ||
+                (excludePmid != null && itemPmid == excludePmid) ||
+                (excludeTitle != null && title.lowercase() == excludeTitle)
+            ) {
+                return@mapNotNull null
+            }
+            val url = resolveFullTextUrl(item) ?: return@mapNotNull null
+            val id = itemDoi ?: itemPmid ?: item.id?.trim()?.takeIf { it.isNotEmpty() } ?: title.hashCode().toString()
+            val journal = item.journalInfo?.journal?.title?.trim()?.takeIf { it.isNotEmpty() }
+                ?: item.journalTitle?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "Published article"
+            AuthorPaper(
+                id = id,
+                title = title,
+                journal = journal,
+                pubYear = item.pubYear?.trim().orEmpty(),
+                citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0),
+                url = url
+            )
+        }.take(maxPapers)
+
+        return AuthorPapersResult(
+            papers = papers,
+            totalCount = maxOf(parsed.hitCount, papers.size),
+            isNameSearchFallback = isNameSearchFallback
+        )
+    }
+
     private fun buildIssnClause(journals: List<ScientificJournal>): String {
         val issns = journals.flatMap { listOf(it.issn, it.eIssn) }.distinct()
         return "(" + issns.joinToString(" OR ") { "ISSN:\"$it\"" } + ")"
@@ -504,11 +620,13 @@ class EuropePmcClient(
         ) ?: return null
 
         val firstAuthor = extractFirstAuthor(item)
-        val firstAuthorOrcidUrl = extractAuthorOrcidUrl(item.authorList?.author?.firstOrNull())
-        val firstAuthorCountryCode = extractAuthorCountryCode(
-            author = item.authorList?.author?.firstOrNull(),
+        val firstAuthorDto = item.authorList?.author?.firstOrNull()
+        val firstAuthorOrcidUrl = extractAuthorOrcidUrl(firstAuthorDto)
+        val firstAuthorAffiliation = extractAuthorAffiliation(
+            author = firstAuthorDto,
             fallbackAffiliation = item.affiliation
         )
+        val firstAuthorCountryCode = CountryFlagColors.detectCountryCode(firstAuthorAffiliation)
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
         val publicationType = extractEvidencePublicationType(item, cleanTitle)
         val rawAbstract = cleanMarkup(item.abstractText)
@@ -545,7 +663,9 @@ class EuropePmcClient(
             pmcid = item.pmcid?.trim()?.takeIf { it.isNotEmpty() },
             isOpenAccess = isOa,
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
+            firstAuthorOrcidUrl = firstAuthorOrcidUrl,
             firstAuthorCountryCode = firstAuthorCountryCode,
+            firstAuthorAffiliation = firstAuthorAffiliation,
             citedByCount = citedByCount,
             publicationType = publicationType,
             keywords = keywords
@@ -662,12 +782,18 @@ class EuropePmcClient(
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
     }
 
-    private fun extractAuthorCountryCode(author: EpmcAuthorDto?, fallbackAffiliation: String?): String? {
+    private fun extractAuthorAffiliation(author: EpmcAuthorDto?, fallbackAffiliation: String?): String? {
         val rawAffiliation = author?.authorAffiliationDetailsList?.authorAffiliation?.firstOrNull()?.affiliation
             ?.takeIf { it.isNotBlank() }
             ?: author?.affiliation?.takeIf { it.isNotBlank() }
             ?: fallbackAffiliation?.takeIf { it.isNotBlank() }
-        return CountryFlagColors.detectCountryCode(rawAffiliation)
+            ?: return null
+        return cleanMarkup(rawAffiliation)
+            .replace('\n', ' ')
+            .replace(MULTI_SPACE_REGEX, " ")
+            .trim()
+            .trimEnd('.')
+            .takeIf { it.isNotEmpty() }
     }
 
     private fun extractAuthorOrcidUrl(author: EpmcAuthorDto?): String? {

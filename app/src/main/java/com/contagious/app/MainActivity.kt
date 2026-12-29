@@ -210,7 +210,7 @@ private fun ContagiousApp(
                     openExternalLink(article.fullTextUrl, article.title)
                 },
                 onOpenAuthorProfile = { article ->
-                    openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
+                    viewModel.openAuthorSheet(article)
                 },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
@@ -257,7 +257,7 @@ private fun ContagiousApp(
                     openExternalLink(article.fullTextUrl, article.title)
                 },
                 onOpenAuthorProfile = { article ->
-                    openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
+                    viewModel.openAuthorSheet(article)
                 },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
@@ -348,6 +348,22 @@ private fun ContagiousApp(
             },
             onRetry = { viewModel.retryCitationsSheet() },
             onDismiss = { viewModel.dismissCitationsSheet() }
+        )
+    }
+
+    uiState.authorSheetProfile?.let { authorProfile ->
+        com.contagious.app.ui.components.AuthorBottomSheet(
+            profile = authorProfile,
+            isLoading = uiState.isLoadingAuthorProfile,
+            errorMessage = uiState.authorProfileErrorMessage,
+            onOpenUrl = { url, label ->
+                openExternalLink(url, label)
+            },
+            onOpenPaper = { paper ->
+                openExternalLink(paper.url, paper.title)
+            },
+            onRetry = { viewModel.retryAuthorSheet() },
+            onDismiss = { viewModel.dismissAuthorSheet() }
         )
     }
 }

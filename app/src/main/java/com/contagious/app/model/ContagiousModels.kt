@@ -55,8 +55,10 @@ data class Article(
     val pmcid: String? = null,
     val isOpenAccess: Boolean = false,
     val firstAuthorProfileUrl: String? = null,
+    val firstAuthorOrcidUrl: String? = null,
     val firstAuthorHIndex: Int? = null,
     val firstAuthorCountryCode: String? = null,
+    val firstAuthorAffiliation: String? = null,
     val citedByCount: Int = 0,
     val publicationType: String? = null,
     val keywords: List<String> = emptyList(),
@@ -73,6 +75,30 @@ data class CitingArticle(
     val pubYear: String,
     val citedByCount: Int = 0,
     val url: String
+)
+
+data class AuthorPaper(
+    val id: String,
+    val title: String,
+    val journal: String,
+    val pubYear: String,
+    val citedByCount: Int = 0,
+    val url: String
+)
+
+data class AuthorProfile(
+    val name: String,
+    val countryCode: String? = null,
+    val affiliation: String? = null,
+    val hIndex: Int? = null,
+    val paperCount: Int? = null,
+    val citationCount: Int? = null,
+    val semanticScholarUrl: String,
+    val orcidUrl: String? = null,
+    val pubMedUrl: String,
+    val googleScholarUrl: String,
+    val papers: List<AuthorPaper> = emptyList(),
+    val isNameSearchFallback: Boolean = false
 )
 
 data class FeedConfig(
@@ -712,8 +738,54 @@ object FeedEngine {
      */
     fun resolveAuthorProfileUrl(article: Article): String {
         article.firstAuthorProfileUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        article.firstAuthorOrcidUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         val encoded = java.net.URLEncoder.encode(article.firstAuthor.trim(), "UTF-8")
         return "https://www.semanticscholar.org/search?q=$encoded"
+    }
+
+    private val ORCID_ID_REGEX = Regex("\\b(\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX])\\b", RegexOption.IGNORE_CASE)
+    private val S2_AUTHOR_ID_REGEX = Regex("semanticscholar\\.org/author/(?:[^/?#]+/)?(\\d+)", RegexOption.IGNORE_CASE)
+
+    fun extractOrcidId(urlOrId: String?): String? {
+        if (urlOrId.isNullOrBlank()) return null
+        return ORCID_ID_REGEX.find(urlOrId.trim())?.groupValues?.get(1)?.uppercase()
+    }
+
+    fun extractSemanticScholarAuthorId(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        return S2_AUTHOR_ID_REGEX.find(url.trim())?.groupValues?.get(1)
+    }
+
+    /**
+     * Builds the instant baseline [AuthorProfile] for [article]'s first author using
+     * already-available metadata plus direct profile links (Semantic Scholar, ORCID, PubMed,
+     * Google Scholar) so the author bottom sheet renders immediately before network enrichment.
+     */
+    fun buildInitialAuthorProfile(article: Article): AuthorProfile {
+        val name = article.firstAuthor.trim().ifBlank { "Research Consortium" }
+        val encoded = java.net.URLEncoder.encode(name, "UTF-8")
+        val orcidId = extractOrcidId(article.firstAuthorOrcidUrl)
+            ?: extractOrcidId(article.firstAuthorProfileUrl)
+        val orcidUrl = orcidId?.let { "https://orcid.org/$it" }
+        val s2AuthorId = extractSemanticScholarAuthorId(article.firstAuthorProfileUrl)
+        val semanticScholarUrl = if (s2AuthorId != null) {
+            "https://www.semanticscholar.org/author/$s2AuthorId"
+        } else {
+            "https://www.semanticscholar.org/search?q=$encoded"
+        }
+        val pubMedUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=$encoded%5BAuthor%5D"
+        val googleScholarUrl = "https://scholar.google.com/scholar?q=author%3A%22$encoded%22"
+
+        return AuthorProfile(
+            name = name,
+            countryCode = article.firstAuthorCountryCode,
+            affiliation = article.firstAuthorAffiliation?.trim()?.takeIf { it.isNotEmpty() },
+            hIndex = article.firstAuthorHIndex,
+            semanticScholarUrl = semanticScholarUrl,
+            orcidUrl = orcidUrl,
+            pubMedUrl = pubMedUrl,
+            googleScholarUrl = googleScholarUrl
+        )
     }
 
     /**
