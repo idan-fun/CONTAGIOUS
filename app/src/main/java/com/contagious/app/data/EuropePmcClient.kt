@@ -847,14 +847,16 @@ class EuropePmcClient(
     internal fun cleanMarkup(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         return raw
-            .replace(Regex("</?(?:h[1-6]|p|div|br\\s*/?)>", RegexOption.IGNORE_CASE), "\n")
-            .replace(HTML_TAG_REGEX, " ")
             .replace("&amp;", "&")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&nbsp;", " ")
+            .replace(Regex("</?(?:i|b|em|strong|sup|sub|u|span)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("</?(?:h[1-6]|p|div|br\\s*/?)>", RegexOption.IGNORE_CASE), "\n")
+            .replace(HTML_TAG_REGEX, " ")
+            .replace(Regex("</?(?:i|b|em|strong|sup|sub|u|span)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
             .lines()
             .map { it.replace(MULTI_SPACE_REGEX, " ").trim() }
             .filter { it.isNotEmpty() }

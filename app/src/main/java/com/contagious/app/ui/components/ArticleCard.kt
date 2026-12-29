@@ -203,8 +203,16 @@ fun ArticleCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Article Title
+            val cleanTitle = remember(article.title) {
+                article.title
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace(Regex("</?(?:i|b|em|strong|sup|sub|u|span)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+            }        
             Text(
-                text = article.title,
+                text = cleanTitle,
                 color = ContagiousColors.TextPrimary,
                 fontSize = (16.5f * fontScale).sp,
                 lineHeight = (22f * fontScale).sp,

@@ -284,12 +284,10 @@ class AuthorMetricsClient(
 
         internal fun cleanAbstract(raw: String?): String {
             if (raw.isNullOrBlank()) return ""
-            return decodeHtmlEntities(
-                raw
+            return decodeHtmlEntities(raw)
                     .replace(BLOCK_TAG_REGEX, "\n")
                     .replace(INLINE_TAG_REGEX, "")
                     .replace(HTML_TAG_REGEX, " ")
-            )
                 .lines()
                 .map {
                     it.replace(MULTI_SPACE_REGEX, " ")
