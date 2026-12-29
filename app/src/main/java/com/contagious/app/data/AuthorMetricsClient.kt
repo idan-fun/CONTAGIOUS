@@ -40,6 +40,7 @@ class AuthorMetricsClient(
         private const val USER_AGENT = "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)"
         private val HTML_TAG_REGEX = Regex("<[^>]+>")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
+        private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([.,;:!?])")
         private val PUBMED_ARTICLE_REGEX = Regex(
             "<PubmedArticle>(.*?)</PubmedArticle>",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
@@ -69,7 +70,11 @@ class AuthorMetricsClient(
                 .replace("&apos;", "'")
                 .replace("&nbsp;", " ")
                 .lines()
-                .map { it.replace(MULTI_SPACE_REGEX, " ").trim() }
+                .map {
+                    it.replace(MULTI_SPACE_REGEX, " ")
+                        .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
+                        .trim()
+                }
                 .filter { it.isNotEmpty() }
                 .joinToString("\n")
         }
