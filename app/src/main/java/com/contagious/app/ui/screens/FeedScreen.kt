@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,8 +44,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -58,7 +61,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -72,21 +74,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.contagious.app.R
 import com.contagious.app.data.CountryBannerLoader
 import com.contagious.app.model.Article
@@ -134,11 +129,6 @@ fun FeedScreen(
 ) {
     val config = uiState.config
     val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
-
-    val maxBannerHeightDp = 92.dp
-    val maxBannerHeightPx = with(density) { maxBannerHeightDp.toPx() }
-    var bannerOffsetPx by remember { mutableFloatStateOf(0f) }
 
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     val searchVisible = isSearchExpanded || uiState.searchQuery.isNotBlank()
@@ -146,21 +136,7 @@ fun FeedScreen(
 
     LaunchedEffect(isSearchExpanded) {
         if (isSearchExpanded) {
-            bannerOffsetPx = 0f
             runCatching { searchFocusRequester.requestFocus() }
-        }
-    }
-
-    val nestedScrollConnection = remember(maxBannerHeightPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val delta = available.y
-                val newOffset = (bannerOffsetPx + delta).coerceIn(-maxBannerHeightPx, 0f)
-                val consumed = newOffset - bannerOffsetPx
-                bannerOffsetPx = newOffset
-                // Consume vertical delta only while actively collapsing/expanding banner
-                return if (consumed != 0f) Offset(0f, consumed) else Offset.Zero
-            }
         }
     }
 
@@ -177,7 +153,6 @@ fun FeedScreen(
 
     fun scrollToTop() {
         coroutineScope.launch {
-            bannerOffsetPx = 0f
             if (listState.firstVisibleItemIndex > 12) {
                 listState.scrollToItem(8)
             }
@@ -255,7 +230,6 @@ fun FeedScreen(
         if (previousSort != config.sortOption) {
             previousSort = config.sortOption
             if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                bannerOffsetPx = 0f
                 listState.animateScrollToItem(0)
             }
         }
@@ -314,192 +288,47 @@ fun FeedScreen(
     } else {
         config.selectedCategoryIds.size
     }
-    val currentBannerHeightDp = with(density) { (maxBannerHeightPx + bannerOffsetPx).coerceAtLeast(0f).toDp() }
     val hasQuickFilters = uiState.quickJournalFilterId != null || uiState.quickCategoryFilterId != null
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(ContagiousColors.Canvas)
-            .nestedScroll(nestedScrollConnection)
     ) {
-        // Collapsible Branded Top Banner
+        // Persistent Branded Top Banner (stays visible while scrolling so dynamic country art remains unobstructed)
         Surface(
             color = ContagiousColors.Surface,
             tonalElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                if (currentBannerHeightDp > 1.dp) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(currentBannerHeightDp)
-                            .clip(RoundedCornerShape(0.dp))
-                            .clickable(enabled = isScrolledFromTop) { scrollToTop() }
-                    ) {
-                        Crossfade(
-                            targetState = countryBannerBitmap,
-                            animationSpec = tween(durationMillis = 350),
-                            label = "TopBannerCrossfade"
-                        ) { remoteBitmap ->
-                            if (remoteBitmap != null) {
-                                Image(
-                                    bitmap = remoteBitmap,
-                                    contentDescription = "CONTAGIOUS — Infectious Diseases Research",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Image(
-                                    painter = painterResource(id = R.drawable.contagious_top_banner),
-                                    contentDescription = "CONTAGIOUS — Infectious Diseases Research",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-
-                        // Accessible 48dp touch-target overlay actions (Search toggle + Refresh)
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 2.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        contentDescription = if (searchVisible) "Close search" else "Search articles"
-                                    }
-                                    .clickable(role = Role.Button) {
-                                        if (searchVisible) {
-                                            isSearchExpanded = false
-                                            if (uiState.searchQuery.isNotEmpty()) {
-                                                onSearchChange("")
-                                            }
-                                        } else {
-                                            isSearchExpanded = true
-                                        }
-                                    }
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (searchVisible) ContagiousColors.Emerald else Color(0xB30B1320)
-                                        )
-                                ) {
-                                    Icon(
-                                        imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
-                                        contentDescription = null,
-                                        tint = if (searchVisible) ContagiousColors.OnEmerald else Color.White,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .semantics { contentDescription = "Refresh articles" }
-                                    .clickable(
-                                        enabled = !uiState.isLoading,
-                                        role = Role.Button,
-                                        onClick = onRefresh
-                                    )
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xB30B1320))
-                                ) {
-                                    if (uiState.isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = ContagiousColors.Emerald
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .clickable(enabled = isScrolledFromTop) { scrollToTop() }
+                ) {
+                    Crossfade(
+                        targetState = countryBannerBitmap,
+                        animationSpec = tween(durationMillis = 350),
+                        label = "TopBannerCrossfade"
+                    ) { remoteBitmap ->
+                        if (remoteBitmap != null) {
+                            Image(
+                                bitmap = remoteBitmap,
+                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.contagious_top_banner),
+                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
-                }
-
-                // Expandable Search Bar (pinned only while actively searching)
-                AnimatedVisibility(
-                    visible = searchVisible,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    OutlinedTextField(
-                        value = uiState.searchQuery,
-                        onValueChange = onSearchChange,
-                        placeholder = {
-                            Text(
-                                text = "Search title, first author, journal…",
-                                color = ContagiousColors.TextMuted,
-                                fontSize = 13.5.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = ContagiousColors.TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    if (uiState.searchQuery.isNotEmpty()) {
-                                        onSearchChange("")
-                                    } else {
-                                        isSearchExpanded = false
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear search",
-                                    tint = ContagiousColors.TextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = ContagiousColors.Canvas,
-                            unfocusedContainerColor = ContagiousColors.Canvas,
-                            focusedBorderColor = ContagiousColors.Emerald,
-                            unfocusedBorderColor = ContagiousColors.SurfaceBorder,
-                            focusedTextColor = ContagiousColors.TextPrimary,
-                            unfocusedTextColor = ContagiousColors.TextPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .focusRequester(searchFocusRequester)
-                    )
                 }
 
                 if (uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote) {
@@ -571,7 +400,7 @@ fun FeedScreen(
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 84.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Scrolling controls header (Sort + Config Summary + Quick Filters + Status)
+                            // Scrolling controls header: SortBar + [Filter Pill | Search | Refresh] + Expandable Search
                             item(key = "feed_controls") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SortBar(
@@ -582,49 +411,174 @@ fun FeedScreen(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Surface(
                                             color = ContagiousColors.SurfaceElevated,
-                                            shape = RoundedCornerShape(999.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
                                             modifier = Modifier
-                                                .weight(1f, fill = false)
-                                                .clip(RoundedCornerShape(999.dp))
+                                                .weight(1f)
+                                                .heightIn(min = 42.dp)
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .clickable(role = Role.Button, onClick = onOpenConfig)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Tune,
                                                     contentDescription = "Configure feed",
                                                     tint = ContagiousColors.Sky,
-                                                    modifier = Modifier.size(14.dp)
+                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = buildString {
-                                                        append("$activeJournalCount journals · $activeCategoryCount topics · ≤${config.maxDaysToKeep}d")
-                                                        if (config.onlyWithAbstract) append(" · Abstract")
-                                                    },
-                                                    color = ContagiousColors.TextSecondary,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = buildString {
+                                                            append("${uiState.visibleArticles.size} articles · ≤${config.maxDaysToKeep}d")
+                                                            if (config.onlyWithAbstract) append(" · Abstract")
+                                                        },
+                                                        color = ContagiousColors.TextPrimary,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "$activeJournalCount journals · $activeCategoryCount topics",
+                                                        color = ContagiousColors.TextMuted,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
 
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        // Search toggle button
+                                        OutlinedIconButton(
+                                            onClick = {
+                                                if (searchVisible) {
+                                                    isSearchExpanded = false
+                                                    if (uiState.searchQuery.isNotEmpty()) {
+                                                        onSearchChange("")
+                                                    }
+                                                } else {
+                                                    isSearchExpanded = true
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (searchVisible) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                                            ),
+                                            colors = IconButtonDefaults.outlinedIconButtonColors(
+                                                containerColor = if (searchVisible) {
+                                                    ContagiousColors.Emerald
+                                                } else {
+                                                    ContagiousColors.SurfaceElevated
+                                                },
+                                                contentColor = if (searchVisible) {
+                                                    ContagiousColors.OnEmerald
+                                                } else {
+                                                    ContagiousColors.TextSecondary
+                                                }
+                                            ),
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
+                                                contentDescription = if (searchVisible) "Close search" else "Search articles",
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
 
-                                        Text(
-                                            text = "${uiState.visibleArticles.size} articles",
-                                            color = ContagiousColors.TextMuted,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold
+                                        // Refresh button
+                                        OutlinedIconButton(
+                                            onClick = onRefresh,
+                                            enabled = !uiState.isLoading,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+                                            colors = IconButtonDefaults.outlinedIconButtonColors(
+                                                containerColor = ContagiousColors.SurfaceElevated,
+                                                contentColor = ContagiousColors.TextSecondary
+                                            ),
+                                            modifier = Modifier.size(42.dp)
+                                        ) {
+                                            if (uiState.isLoading) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = ContagiousColors.Emerald
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Refresh,
+                                                    contentDescription = "Refresh articles",
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Expandable Search Bar directly beneath the filter/search/refresh row
+                                    AnimatedVisibility(
+                                        visible = searchVisible,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
+                                    ) {
+                                        OutlinedTextField(
+                                            value = uiState.searchQuery,
+                                            onValueChange = onSearchChange,
+                                            placeholder = {
+                                                Text(
+                                                    text = "Search title, first author, journal…",
+                                                    color = ContagiousColors.TextMuted,
+                                                    fontSize = 13.5.sp
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Default.Search,
+                                                    contentDescription = null,
+                                                    tint = ContagiousColors.TextMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                IconButton(
+                                                    onClick = {
+                                                        if (uiState.searchQuery.isNotEmpty()) {
+                                                            onSearchChange("")
+                                                        } else {
+                                                            isSearchExpanded = false
+                                                        }
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Clear search",
+                                                        tint = ContagiousColors.TextMuted,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedContainerColor = ContagiousColors.Surface,
+                                                unfocusedContainerColor = ContagiousColors.Surface,
+                                                focusedBorderColor = ContagiousColors.Emerald,
+                                                unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                                                focusedTextColor = ContagiousColors.TextPrimary,
+                                                unfocusedTextColor = ContagiousColors.TextPrimary
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .focusRequester(searchFocusRequester)
                                         )
                                     }
 
