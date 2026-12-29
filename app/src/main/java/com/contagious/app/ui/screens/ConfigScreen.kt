@@ -1,5 +1,10 @@
 package com.contagious.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,17 +18,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,7 +46,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -41,21 +58,31 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
+import com.contagious.app.model.ThemeMode
 import com.contagious.app.ui.ContagiousUiState
 import com.contagious.app.ui.components.JournalLogoBadge
+import com.contagious.app.ui.components.buildFormattedAbstract
 import com.contagious.app.ui.theme.ContagiousColors
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 private val DAY_PRESETS = listOf(7, 14, 30, 60, 90, 180, 365)
 private val FONT_PRESETS = listOf(
@@ -64,6 +91,26 @@ private val FONT_PRESETS = listOf(
     1.15f to "Large (115%)",
     1.30f to "XL (130%)"
 )
+
+private enum class JournalViewFilter(val label: String) {
+    ALL("All"),
+    OPEN_ACCESS("Open Access"),
+    ID_SPECIALTY("ID Specialty")
+}
+
+// Quadratic slider mapping gives fine control over short retention windows (1–30d) while spanning 1..365d
+private fun daysToSliderPosition(days: Int): Float {
+    val clamped = days.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
+    val span = (FeedConfig.MAX_DAYS - FeedConfig.MIN_DAYS).toFloat()
+    return sqrt(((clamped - FeedConfig.MIN_DAYS) / span).coerceIn(0f, 1f))
+}
+
+private fun sliderPositionToDays(pos: Float): Int {
+    val t = pos.coerceIn(0f, 1f)
+    val span = (FeedConfig.MAX_DAYS - FeedConfig.MIN_DAYS).toFloat()
+    return (FeedConfig.MIN_DAYS + (t * t * span)).roundToInt()
+        .coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,19 +126,54 @@ fun ConfigScreen(
     onSetMaxDays: (Int) -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetOnlyWithAbstract: (Boolean) -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
     onRestoreRemoved: () -> Unit,
     onApplyAndBack: () -> Unit,
     onBuyMeATea: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
+    var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
+    var journalsExpanded by rememberSaveable { mutableStateOf(false) }
+    var journalSearchQuery by rememberSaveable { mutableStateOf("") }
+    var journalViewFilter by rememberSaveable { mutableStateOf(JournalViewFilter.ALL) }
+
+    val totalCategories = ContagiousCatalog.categories.size
+    val totalJournals = ContagiousCatalog.journals.size
+
+    val categorySummary = when (config.selectedCategoryIds.size) {
+        0 -> "All (unfiltered)"
+        totalCategories -> "All $totalCategories"
+        else -> "${config.selectedCategoryIds.size} of $totalCategories"
+    }
+    val journalSummary = when (config.selectedJournalIds.size) {
+        0 -> "All (unfiltered)"
+        totalJournals -> "All $totalJournals"
+        else -> "${config.selectedJournalIds.size} of $totalJournals"
+    }
+
+    val filteredJournals = remember(journalSearchQuery, journalViewFilter) {
+        val q = journalSearchQuery.trim().lowercase()
+        ContagiousCatalog.journals.filter { j ->
+            val matchesFilter = when (journalViewFilter) {
+                JournalViewFilter.ALL -> true
+                JournalViewFilter.OPEN_ACCESS -> j.isOpenAccess
+                JournalViewFilter.ID_SPECIALTY -> !j.isGeneralMedicine
+            }
+            val matchesQuery = q.isEmpty() ||
+                j.name.lowercase().contains(q) ||
+                j.publisher.lowercase().contains(q) ||
+                j.shortCode.lowercase().contains(q)
+            matchesFilter && matchesQuery
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(ContagiousColors.Canvas)
     ) {
-        // Header Bar
+        // Header Bar — changes save immediately, button clearly returns to Feed with live count
         Surface(
             color = ContagiousColors.Surface,
             modifier = Modifier.fillMaxWidth()
@@ -110,7 +192,7 @@ fun ConfigScreen(
                         fontWeight = FontWeight.Black
                     )
                     Text(
-                        text = "Choose categories, journals & retention window",
+                        text = "Changes save automatically",
                         color = ContagiousColors.TextMuted,
                         fontSize = 12.sp
                     )
@@ -120,7 +202,7 @@ fun ConfigScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ContagiousColors.Emerald,
-                        contentColor = Color(0xFF04261B)
+                        contentColor = ContagiousColors.OnEmerald
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                 ) {
@@ -130,7 +212,12 @@ fun ConfigScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Apply", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    val doneLabel = if (!uiState.isLoading && uiState.visibleArticles.isNotEmpty()) {
+                        "Done (${uiState.visibleArticles.size})"
+                    } else {
+                        "Done"
+                    }
+                    Text(doneLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         }
@@ -140,7 +227,64 @@ fun ConfigScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Maximum Days to Keep Entry in Feed
+            // 1. Appearance / Theme Mode
+            item(key = "theme_mode") {
+                SectionCard(
+                    title = "Appearance",
+                    subtitle = "Choose dark, paper-light, or follow your device theme"
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            val isSelected = config.themeMode == mode
+                            val icon = when (mode) {
+                                ThemeMode.SYSTEM -> Icons.Default.BrightnessAuto
+                                ThemeMode.DARK -> Icons.Default.DarkMode
+                                ThemeMode.LIGHT -> Icons.Default.LightMode
+                            }
+                            Surface(
+                                color = if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .semantics { selected = isSelected }
+                                    .clickable(role = Role.RadioButton) { onSetThemeMode(mode) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = mode.label,
+                                        color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Maximum Days to Keep Entry in Feed (non-linear slider)
             item(key = "max_days") {
                 SectionCard(
                     title = "Maximum Article Age in Feed",
@@ -194,9 +338,9 @@ fun ConfigScreen(
                     }
 
                     Slider(
-                        value = config.maxDaysToKeep.toFloat(),
-                        onValueChange = { onSetMaxDays(it.roundToInt()) },
-                        valueRange = FeedConfig.MIN_DAYS.toFloat()..FeedConfig.MAX_DAYS.toFloat(),
+                        value = daysToSliderPosition(config.maxDaysToKeep),
+                        onValueChange = { pos -> onSetMaxDays(sliderPositionToDays(pos)) },
+                        valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
                             thumbColor = ContagiousColors.Emerald,
                             activeTrackColor = ContagiousColors.Emerald,
@@ -209,24 +353,24 @@ fun ConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         DAY_PRESETS.forEach { preset ->
-                            val selected = config.maxDaysToKeep == preset
+                            val isSelected = config.maxDaysToKeep == preset
                             Surface(
-                                color = if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
+                                color = if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
                                 shape = RoundedCornerShape(999.dp),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                                    if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onSetMaxDays(preset) }
+                                    .clickable(role = Role.Button) { onSetMaxDays(preset) }
                             ) {
                                 Text(
                                     text = "${preset}d",
-                                    color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
+                                    color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                         }
@@ -234,7 +378,7 @@ fun ConfigScreen(
                 }
             }
 
-            // 1a. Abstract & Summary Filter
+            // 3. Abstract & Summary Filter (single TalkBack switch target)
             item(key = "only_with_abstract") {
                 SectionCard(
                     title = "Abstract Filter",
@@ -244,7 +388,11 @@ fun ConfigScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSetOnlyWithAbstract(!config.onlyWithAbstract) }
+                            .toggleable(
+                                value = config.onlyWithAbstract,
+                                role = Role.Switch,
+                                onValueChange = onSetOnlyWithAbstract
+                            )
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -259,9 +407,9 @@ fun ConfigScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Switch(
                             checked = config.onlyWithAbstract,
-                            onCheckedChange = onSetOnlyWithAbstract,
+                            onCheckedChange = null,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF04261B),
+                                checkedThumbColor = ContagiousColors.OnEmerald,
                                 checkedTrackColor = ContagiousColors.Emerald,
                                 uncheckedThumbColor = ContagiousColors.TextMuted,
                                 uncheckedTrackColor = ContagiousColors.SurfaceElevated,
@@ -272,12 +420,12 @@ fun ConfigScreen(
                 }
             }
 
-            // 1b. Reading Font Size
+            // 4. Reading Font Size
             item(key = "font_size") {
                 val pct = (config.fontScale * 100f).roundToInt()
                 SectionCard(
                     title = "Reading Font Size",
-                    subtitle = "Scale article titles, authors & abstracts in Feed and Saved tabs"
+                    subtitle = "Scale article titles, authors, abstracts & sheets"
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -345,24 +493,24 @@ fun ConfigScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FONT_PRESETS.forEach { (scale, label) ->
-                            val selected = kotlin.math.abs(config.fontScale - scale) < 0.03f
+                            val isSelected = kotlin.math.abs(config.fontScale - scale) < 0.03f
                             Surface(
-                                color = if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
+                                color = if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceElevated,
                                 shape = RoundedCornerShape(999.dp),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                                    if (isSelected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onSetFontScale(scale) }
+                                    .clickable(role = Role.Button) { onSetFontScale(scale) }
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
+                                    color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                         }
@@ -379,45 +527,53 @@ fun ConfigScreen(
                             Text(
                                 text = "Preview Article Title",
                                 color = ContagiousColors.TextPrimary,
-                                fontSize = (16.5f * config.fontScale).sp,
-                                lineHeight = (22f * config.fontScale).sp,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = (17.5f * config.fontScale).sp,
+                                    lineHeight = (23.5f * config.fontScale).sp
+                                )
                             )
                             Spacer(modifier = Modifier.height(4.dp))
+                            val headingColor = ContagiousColors.TextPrimary
                             Text(
-                                text = com.contagious.app.ui.components.buildFormattedAbstract(
-                                    "Background: Sample abstract preview at $pct% scale."
+                                text = buildFormattedAbstract(
+                                    "Background: Sample abstract preview at $pct% scale.",
+                                    headingColor
                                 ),
                                 color = ContagiousColors.TextSecondary,
                                 fontSize = (13.5f * config.fontScale).sp,
-                                lineHeight = (20f * config.fontScale).sp
+                                lineHeight = (20.5f * config.fontScale).sp
                             )
                         }
                     }
                 }
             }
 
-            // 2. Infectious Diseases Categories (Multi-Select)
+            // 5. Collapsible Infectious Diseases Categories
             item(key = "categories") {
-                SectionCard(
-                    title = "Infectious Diseases Categories (${config.selectedCategoryIds.size}/${ContagiousCatalog.categories.size})",
-                    subtitle = "Select one or more specialties (leave empty to include all)",
-                    headerActions = {
-                        Row {
-                            TextButton(onClick = onSelectAllCategories) {
-                                Text("All", color = ContagiousColors.Emerald, fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(onClick = onClearCategories) {
-                                Text("Clear", color = ContagiousColors.TextMuted)
-                            }
+                CollapsibleSectionCard(
+                    title = "Infectious Diseases Topics",
+                    subtitle = "Select specialties to follow (empty includes all)",
+                    badgeText = categorySummary,
+                    expanded = categoriesExpanded,
+                    onToggleExpanded = { categoriesExpanded = !categoriesExpanded }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onSelectAllCategories) {
+                            Text("All", color = ContagiousColors.Emerald, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = onClearCategories) {
+                            Text("Clear", color = ContagiousColors.TextMuted)
                         }
                     }
-                ) {
+
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ContagiousCatalog.categories.forEach { category ->
                             val checked = category.id in config.selectedCategoryIds
                             Surface(
-                                color = if (checked) Color(0xFF0E2F26) else ContagiousColors.SurfaceElevated,
+                                color = if (checked) ContagiousColors.SelectedCategorySurface else ContagiousColors.SurfaceElevated,
                                 shape = RoundedCornerShape(12.dp),
                                 border = BorderStroke(
                                     1.dp,
@@ -426,22 +582,26 @@ fun ConfigScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onToggleCategory(category.id) }
+                                    .toggleable(
+                                        value = checked,
+                                        role = Role.Checkbox,
+                                        onValueChange = { onToggleCategory(category.id) }
+                                    )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
                                         checked = checked,
-                                        onCheckedChange = { onToggleCategory(category.id) },
+                                        onCheckedChange = null,
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = ContagiousColors.Emerald,
-                                            checkmarkColor = Color(0xFF04261B),
+                                            checkmarkColor = ContagiousColors.OnEmerald,
                                             uncheckedColor = ContagiousColors.TextMuted
                                         )
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = category.name,
@@ -464,13 +624,93 @@ fun ConfigScreen(
                 }
             }
 
-            // 3. Specific Journals (Multi-Select with Journal Logos & Impact Factors)
+            // 6. Collapsible & Searchable Leading Journals
             item(key = "journals") {
-                SectionCard(
-                    title = "Leading Journals (${config.selectedJournalIds.size}/${ContagiousCatalog.journals.size})",
+                CollapsibleSectionCard(
+                    title = "Leading Journals",
                     subtitle = "Select specific infectious diseases & high-impact medical journals",
-                    headerActions = {
-                        Row {
+                    badgeText = journalSummary,
+                    expanded = journalsExpanded,
+                    onToggleExpanded = { journalsExpanded = !journalsExpanded }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Search within journals
+                        OutlinedTextField(
+                            value = journalSearchQuery,
+                            onValueChange = { journalSearchQuery = it },
+                            placeholder = {
+                                Text(
+                                    text = "Filter journals by name or publisher…",
+                                    color = ContagiousColors.TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = ContagiousColors.TextMuted,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (journalSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { journalSearchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Clear journal filter",
+                                            tint = ContagiousColors.TextMuted,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ContagiousColors.Canvas,
+                                unfocusedContainerColor = ContagiousColors.Canvas,
+                                focusedBorderColor = ContagiousColors.Sky,
+                                unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                                focusedTextColor = ContagiousColors.TextPrimary,
+                                unfocusedTextColor = ContagiousColors.TextPrimary
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        // Quick view filter chips + bulk selection shortcuts
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            JournalViewFilter.entries.forEach { vf ->
+                                val isSelected = journalViewFilter == vf
+                                Surface(
+                                    color = if (isSelected) ContagiousColors.SkyContainer else ContagiousColors.SurfaceElevated,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) ContagiousColors.Sky else ContagiousColors.SurfaceBorder
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(role = Role.Tab) { journalViewFilter = vf }
+                                ) {
+                                    Text(
+                                        text = vf.label,
+                                        color = if (isSelected) ContagiousColors.Sky else ContagiousColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
                             TextButton(onClick = onSelectAllJournals) {
                                 Text("All", color = ContagiousColors.Emerald, fontWeight = FontWeight.Bold)
                             }
@@ -481,77 +721,88 @@ fun ConfigScreen(
                                 Text("Clear", color = ContagiousColors.TextMuted)
                             }
                         }
-                    }
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ContagiousCatalog.journals.forEach { journal ->
-                            val checked = journal.id in config.selectedJournalIds
-                            Surface(
-                                color = if (checked) Color(0xFF102A3A) else ContagiousColors.SurfaceElevated,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (checked) ContagiousColors.Sky.copy(alpha = 0.7f) else ContagiousColors.SurfaceBorder
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onToggleJournal(journal.id) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+
+                        if (filteredJournals.isEmpty()) {
+                            Text(
+                                text = "No journals matching \"$journalSearchQuery\"",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        } else {
+                            filteredJournals.forEach { journal ->
+                                val checked = journal.id in config.selectedJournalIds
+                                Surface(
+                                    color = if (checked) ContagiousColors.SelectedJournalSurface else ContagiousColors.SurfaceElevated,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (checked) ContagiousColors.Sky.copy(alpha = 0.7f) else ContagiousColors.SurfaceBorder
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .toggleable(
+                                            value = checked,
+                                            role = Role.Checkbox,
+                                            onValueChange = { onToggleJournal(journal.id) }
+                                        )
                                 ) {
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = { onToggleJournal(journal.id) },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = ContagiousColors.Sky,
-                                            checkmarkColor = Color(0xFF06253A),
-                                            uncheckedColor = ContagiousColors.TextMuted
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    JournalLogoBadge(
-                                        journal = journal,
-                                        fallbackTitle = journal.name,
-                                        size = 40.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = journal.name,
-                                            color = ContagiousColors.TextPrimary,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(journal.publisher)
-                                                if (journal.isOpenAccess) append(" · Open Access")
-                                                if (journal.isGeneralMedicine) append(" · ID-scoped")
-                                            },
-                                            color = ContagiousColors.TextMuted,
-                                            fontSize = 11.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        color = ContagiousColors.TeaGoldSurface,
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = String.format(Locale.US, "IF %.1f", journal.impactFactor),
-                                            color = ContagiousColors.TeaGold,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = null,
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = ContagiousColors.Sky,
+                                                checkmarkColor = ContagiousColors.OnSky,
+                                                uncheckedColor = ContagiousColors.TextMuted
+                                            )
                                         )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        JournalLogoBadge(
+                                            journal = journal,
+                                            fallbackTitle = journal.name,
+                                            size = 40.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = journal.name,
+                                                color = ContagiousColors.TextPrimary,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    append(journal.publisher)
+                                                    if (journal.isOpenAccess) append(" · Open Access")
+                                                    if (journal.isGeneralMedicine) append(" · ID-scoped")
+                                                },
+                                                color = ContagiousColors.TextMuted,
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            color = ContagiousColors.TeaGoldSurface,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f))
+                                        ) {
+                                            Text(
+                                                text = String.format(Locale.US, "IF %.1f", journal.impactFactor),
+                                                color = ContagiousColors.TeaGold,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -560,11 +811,11 @@ fun ConfigScreen(
                 }
             }
 
-            // 4. Removed Articles Recovery
+            // 7. Removed Articles Recovery
             item(key = "removed") {
                 SectionCard(
                     title = "Removed Entries",
-                    subtitle = "Articles dismissed using the Remove button stay hidden across refreshes"
+                    subtitle = "Articles dismissed stay hidden across refreshes"
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -593,7 +844,7 @@ fun ConfigScreen(
                 }
             }
 
-            // 5. Buy Me a Tea Support Card
+            // 8. Buy Me a Tea Support Card
             item(key = "buy_me_a_tea") {
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -622,7 +873,7 @@ fun ConfigScreen(
                         }
                         Text(
                             text = "CONTAGIOUS is 100% free with zero ads and zero locked features. If it helps you keep up with infectious diseases science, you can optionally support development via PayPal.Me.",
-                            color = Color(0xFFFDE68A),
+                            color = ContagiousColors.OnTeaGoldSurface,
                             fontSize = 13.sp,
                             lineHeight = 19.sp
                         )
@@ -631,7 +882,7 @@ fun ConfigScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ContagiousColors.TeaGold,
-                                contentColor = Color(0xFF2A1800)
+                                contentColor = ContagiousColors.OnTeaGold
                             ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -658,7 +909,6 @@ fun ConfigScreen(
 private fun SectionCard(
     title: String,
     subtitle: String,
-    headerActions: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Card(
@@ -668,17 +918,72 @@ private fun SectionCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                color = ContagiousColors.TextPrimary,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                color = ContagiousColors.TextMuted,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSectionCard(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = ContagiousColors.Surface),
+        border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleExpanded)
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = ContagiousColors.TextPrimary,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            color = ContagiousColors.TextPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            color = ContagiousColors.SurfaceElevated,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder)
+                        ) {
+                            Text(
+                                text = badgeText,
+                                color = ContagiousColors.Sky,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
@@ -686,18 +991,28 @@ private fun SectionCard(
                         fontSize = 12.sp
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = ContagiousColors.TextSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
-            if (headerActions != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                 ) {
-                    headerActions()
+                    content()
                 }
-            } else {
-                Spacer(modifier = Modifier.height(10.dp))
             }
-            content()
         }
     }
 }

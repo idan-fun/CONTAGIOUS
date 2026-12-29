@@ -13,6 +13,7 @@ import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.SortOption
+import com.contagious.app.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -32,6 +33,8 @@ class PreferencesRepository(private val context: Context) {
         val SELECTED_JOURNALS = stringSetPreferencesKey("selected_journals")
         val MAX_DAYS_TO_KEEP = intPreferencesKey("max_days_to_keep")
         val SORT_OPTION = stringPreferencesKey("sort_option")
+        val SAVED_SORT_OPTION = stringPreferencesKey("saved_sort_option")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
         val REMOVED_ARTICLE_IDS = stringSetPreferencesKey("removed_article_ids")
         val SAVED_ARTICLE_IDS = stringSetPreferencesKey("saved_article_ids")
         val SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
@@ -63,6 +66,14 @@ class PreferencesRepository(private val context: Context) {
             SortOption.valueOf(prefs[Keys.SORT_OPTION] ?: SortOption.PUBLISH_DATE_DESC.name)
         }.getOrDefault(SortOption.PUBLISH_DATE_DESC)
 
+        val savedSortOption = runCatching {
+            SortOption.valueOf(prefs[Keys.SAVED_SORT_OPTION] ?: SortOption.PUBLISH_DATE_DESC.name)
+        }.getOrDefault(SortOption.PUBLISH_DATE_DESC)
+
+        val themeMode = runCatching {
+            ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
+        }.getOrDefault(ThemeMode.DARK)
+
         val removedIds = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
         val savedIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
         val fontScale = (prefs[Keys.FONT_SCALE] ?: FeedConfig.DEFAULT_FONT_SCALE)
@@ -74,10 +85,12 @@ class PreferencesRepository(private val context: Context) {
             selectedJournalIds = journals,
             maxDaysToKeep = maxDays,
             sortOption = sortOption,
+            savedSortOption = savedSortOption,
             removedArticleIds = removedIds,
             savedArticleIds = savedIds,
             fontScale = fontScale,
-            onlyWithAbstract = onlyWithAbstract
+            onlyWithAbstract = onlyWithAbstract,
+            themeMode = themeMode
         )
     }
 
@@ -153,6 +166,18 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateSortOption(option: SortOption) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.SORT_OPTION] = option.name
+        }
+    }
+
+    suspend fun updateSavedSortOption(option: SortOption) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.SAVED_SORT_OPTION] = option.name
+        }
+    }
+
+    suspend fun updateThemeMode(mode: ThemeMode) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
         }
     }
 
@@ -232,6 +257,21 @@ class PreferencesRepository(private val context: Context) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.SAVED_ARTICLE_IDS] = emptySet()
             prefs[Keys.SAVED_ARTICLES_JSON] = "[]"
+        }
+    }
+
+    suspend fun restoreSavedArticles(articles: List<Article>) {
+        if (articles.isEmpty()) return
+        context.contagiousDataStore.edit { prefs ->
+            val restoredIds = articles.map { it.id }.toSet()
+            val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
+            prefs[Keys.SAVED_ARTICLE_IDS] = currentIds + restoredIds
+
+            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
+                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
+                .orEmpty()
+            val merged = (articles + currentList).distinctBy { it.id }
+            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(merged)
         }
     }
 }

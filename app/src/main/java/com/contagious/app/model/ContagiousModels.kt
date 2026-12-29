@@ -13,6 +13,12 @@ enum class SortOption(val label: String) {
     CITATIONS_DESC("Citations ↓")
 }
 
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    DARK("Dark"),
+    LIGHT("Light")
+}
+
 data class DiseaseCategory(
     val id: String,
     val name: String,
@@ -106,10 +112,12 @@ data class FeedConfig(
     val selectedJournalIds: Set<String> = ContagiousCatalog.defaultJournalIds,
     val maxDaysToKeep: Int = DEFAULT_MAX_DAYS,
     val sortOption: SortOption = SortOption.PUBLISH_DATE_DESC,
+    val savedSortOption: SortOption = SortOption.PUBLISH_DATE_DESC,
     val removedArticleIds: Set<String> = emptySet(),
     val savedArticleIds: Set<String> = emptySet(),
     val fontScale: Float = DEFAULT_FONT_SCALE,
-    val onlyWithAbstract: Boolean = false
+    val onlyWithAbstract: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.DARK
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
@@ -669,7 +677,9 @@ object FeedEngine {
         articles: List<Article>,
         config: FeedConfig,
         searchQuery: String = "",
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        quickJournalId: String? = null,
+        quickCategoryId: String? = null
     ): List<Article> {
         val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
         val oldestAllowedDate = today.minusDays(maxDays.toLong())
@@ -682,54 +692,82 @@ object FeedEngine {
                 !config.onlyWithAbstract ||
                     (it.description.isNotBlank() && !it.description.trimStart().startsWith("Recently published in "))
             }
-            .filter { config.selectedJournalIds.isEmpty() || it.journalId in config.selectedJournalIds }
+            .filter {
+                if (!quickJournalId.isNullOrBlank()) {
+                    it.journalId == quickJournalId
+                } else {
+                    config.selectedJournalIds.isEmpty() || it.journalId in config.selectedJournalIds
+                }
+            }
             .filter { article ->
-                config.selectedCategoryIds.isEmpty() ||
-                    article.categoryIds.any { it in config.selectedCategoryIds }
+                if (!quickCategoryId.isNullOrBlank()) {
+                    quickCategoryId in article.categoryIds
+                } else {
+                    config.selectedCategoryIds.isEmpty() ||
+                        article.categoryIds.any { it in config.selectedCategoryIds }
+                }
             }
             .filter { article ->
                 val date = article.publishedLocalDate() ?: return@filter true
                 !date.isBefore(oldestAllowedDate)
             }
-            .filter { article ->
-                if (normalizedSearch.isEmpty()) true
-                else {
-                    article.title.lowercase().contains(normalizedSearch) ||
-                        article.description.lowercase().contains(normalizedSearch) ||
-                        article.firstAuthor.lowercase().contains(normalizedSearch) ||
-                        article.journalName.lowercase().contains(normalizedSearch) ||
-                        (article.publicationType?.lowercase()?.contains(normalizedSearch) == true) ||
-                        (article.tldr?.lowercase()?.contains(normalizedSearch) == true) ||
-                        article.keywords.any { it.lowercase().contains(normalizedSearch) }
-                }
-            }
+            .filter { article -> matchesSearch(article, normalizedSearch) }
             .distinctBy { it.id }
             .toList()
 
-        return when (config.sortOption) {
-            SortOption.PUBLISH_DATE_DESC -> filtered.sortedWith(
+        return sortArticles(filtered, config.sortOption)
+    }
+
+    fun filterAndSortSaved(
+        articles: List<Article>,
+        sortOption: SortOption,
+        searchQuery: String = ""
+    ): List<Article> {
+        val normalizedSearch = searchQuery.trim().lowercase()
+        val filtered = if (normalizedSearch.isEmpty()) {
+            articles
+        } else {
+            articles.filter { matchesSearch(it, normalizedSearch) }
+        }
+        return sortArticles(filtered, sortOption)
+    }
+
+    fun sortArticles(list: List<Article>, sortOption: SortOption): List<Article> {
+        return when (sortOption) {
+            SortOption.PUBLISH_DATE_DESC -> list.sortedWith(
                 compareByDescending<Article> { it.publishedDateIso }
                     .thenByDescending { it.impactFactor }
                     .thenBy { it.title }
             )
-            SortOption.IMPACT_FACTOR_DESC -> filtered.sortedWith(
+            SortOption.IMPACT_FACTOR_DESC -> list.sortedWith(
                 compareByDescending<Article> { it.impactFactor }
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
-            SortOption.H_INDEX_DESC -> filtered.sortedWith(
+            SortOption.H_INDEX_DESC -> list.sortedWith(
                 compareByDescending<Article> { it.firstAuthorHIndex ?: -1 }
                     .thenByDescending { it.impactFactor }
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
-            SortOption.CITATIONS_DESC -> filtered.sortedWith(
+            SortOption.CITATIONS_DESC -> list.sortedWith(
                 compareByDescending<Article> { it.citedByCount }
                     .thenByDescending { it.impactFactor }
                     .thenByDescending { it.publishedDateIso }
                     .thenBy { it.title }
             )
         }
+    }
+
+    private fun matchesSearch(article: Article, normalizedSearch: String): Boolean {
+        if (normalizedSearch.isEmpty()) return true
+        return article.title.lowercase().contains(normalizedSearch) ||
+            article.description.lowercase().contains(normalizedSearch) ||
+            article.firstAuthor.lowercase().contains(normalizedSearch) ||
+            article.journalName.lowercase().contains(normalizedSearch) ||
+            (article.publicationType?.lowercase()?.contains(normalizedSearch) == true) ||
+            (article.tldr?.lowercase()?.contains(normalizedSearch) == true) ||
+            article.keywords.any { it.lowercase().contains(normalizedSearch) }
     }
 
     /**
@@ -886,6 +924,30 @@ object FeedEngine {
             days < 30L -> "${days / 7}w ago"
             else -> publishedDateIso
         }
+    }
+
+    /**
+     * Concise date label for card metadata rows so dates don't truncate beside IF / Open Access pills.
+     */
+    fun formatCompactDate(publishedDateIso: String, today: LocalDate = LocalDate.now()): String {
+        val date = runCatching { LocalDate.parse(publishedDateIso) }.getOrNull() ?: return publishedDateIso
+        val days = ChronoUnit.DAYS.between(date, today)
+        return when {
+            days <= 0L -> "Today"
+            days == 1L -> "Yesterday"
+            days < 14L -> "${days}d ago"
+            date.year == today.year -> date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US))
+            else -> date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.US))
+        }
+    }
+
+    /**
+     * Returns true for study-type badges that convey meaningful clinical/editorial signal,
+     * hiding generic "ARTICLE" labels to reduce card badge fatigue.
+     */
+    fun isHighSignalPublicationType(pubType: String?): Boolean {
+        val normalized = pubType?.trim()?.uppercase() ?: return false
+        return normalized.isNotEmpty() && normalized != "ARTICLE"
     }
 
     private val ABSTRACT_SECTION_HEADINGS = listOf(
