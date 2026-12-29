@@ -14,6 +14,7 @@ import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
+import com.contagious.app.model.ThemeMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,10 @@ data class ContagiousUiState(
     val visibleArticles: List<Article> = emptyList(),
     val previouslyShownDividerIndex: Int? = null,
     val savedArticles: List<Article> = emptyList(),
+    val totalSavedCount: Int = 0,
+    val savedSearchQuery: String = "",
+    val quickJournalFilterId: String? = null,
+    val quickCategoryFilterId: String? = null,
     val totalFetchedCount: Int = 0,
     val totalHits: Int = 0,
     val isSearchingRemote: Boolean = false,
@@ -288,26 +293,44 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         config: FeedConfig = _uiState.value.config,
         articles: List<Article> = _rawArticles.value,
         saved: List<Article> = _savedArticles.value,
-        searchQuery: String = _uiState.value.searchQuery
+        searchQuery: String = _uiState.value.searchQuery,
+        savedSearchQuery: String = _uiState.value.savedSearchQuery,
+        quickJournalId: String? = _uiState.value.quickJournalFilterId,
+        quickCategoryId: String? = _uiState.value.quickCategoryFilterId
     ) {
         val processed = FeedEngine.processFeed(
             articles = articles,
             config = config,
-            searchQuery = searchQuery
+            searchQuery = searchQuery,
+            quickJournalId = quickJournalId,
+            quickCategoryId = quickCategoryId
         )
-        val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
-            visibleArticles = processed,
-            previouslySeenIds = sessionPreviouslySeenIds,
-            sortOption = config.sortOption,
-            searchQuery = searchQuery
+        val hasQuickFilter = !quickJournalId.isNullOrBlank() || !quickCategoryId.isNullOrBlank()
+        val dividerIndex = if (hasQuickFilter) {
+            null
+        } else {
+            FeedEngine.findPreviouslyShownDividerIndex(
+                visibleArticles = processed,
+                previouslySeenIds = sessionPreviouslySeenIds,
+                sortOption = config.sortOption,
+                searchQuery = searchQuery
+            )
+        }
+        val filteredSaved = FeedEngine.filterAndSortSaved(
+            articles = saved,
+            sortOption = config.savedSortOption,
+            searchQuery = savedSearchQuery
         )
-        val sortedSaved = sortArticles(saved, config.sortOption)
         _uiState.update {
             it.copy(
                 config = config,
                 visibleArticles = processed,
                 previouslyShownDividerIndex = dividerIndex,
-                savedArticles = sortedSaved,
+                savedArticles = filteredSaved,
+                totalSavedCount = saved.size,
+                savedSearchQuery = savedSearchQuery,
+                quickJournalFilterId = quickJournalId,
+                quickCategoryFilterId = quickCategoryId,
                 totalFetchedCount = articles.size,
                 searchQuery = searchQuery
             )
@@ -353,19 +376,28 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 _rawArticles.value = mergedArticles
                 lastFetchedSignature = sig
 
-                val latestConfig = _uiState.value.config
-                val latestSearch = _uiState.value.searchQuery
+                val currentUi = _uiState.value
+                val latestConfig = currentUi.config
+                val latestSearch = currentUi.searchQuery
                 val processed = FeedEngine.processFeed(
                     articles = mergedArticles,
                     config = latestConfig,
-                    searchQuery = latestSearch
+                    searchQuery = latestSearch,
+                    quickJournalId = currentUi.quickJournalFilterId,
+                    quickCategoryId = currentUi.quickCategoryFilterId
                 )
-                val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
-                    visibleArticles = processed,
-                    previouslySeenIds = sessionPreviouslySeenIds,
-                    sortOption = latestConfig.sortOption,
-                    searchQuery = latestSearch
-                )
+                val hasQuickFilter = !currentUi.quickJournalFilterId.isNullOrBlank() ||
+                    !currentUi.quickCategoryFilterId.isNullOrBlank()
+                val dividerIndex = if (hasQuickFilter) {
+                    null
+                } else {
+                    FeedEngine.findPreviouslyShownDividerIndex(
+                        visibleArticles = processed,
+                        previouslySeenIds = sessionPreviouslySeenIds,
+                        sortOption = latestConfig.sortOption,
+                        searchQuery = latestSearch
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         visibleArticles = processed,
@@ -467,8 +499,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     .filter { it !in existingIds }
                     .toSet()
 
-                val latestConfig = _uiState.value.config
-                val latestSearch = _uiState.value.searchQuery
+                val currentUi = _uiState.value
+                val latestConfig = currentUi.config
+                val latestSearch = currentUi.searchQuery
 
                 if (newlyAddedIds.isNotEmpty()) {
                     _rawArticles.value = mergedArticles
@@ -477,14 +510,22 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     val processed = FeedEngine.processFeed(
                         articles = mergedArticles,
                         config = latestConfig,
-                        searchQuery = latestSearch
+                        searchQuery = latestSearch,
+                        quickJournalId = currentUi.quickJournalFilterId,
+                        quickCategoryId = currentUi.quickCategoryFilterId
                     )
-                    val dividerIndex = FeedEngine.findPreviouslyShownDividerIndex(
-                        visibleArticles = processed,
-                        previouslySeenIds = sessionPreviouslySeenIds,
-                        sortOption = latestConfig.sortOption,
-                        searchQuery = latestSearch
-                    )
+                    val hasQuickFilter = !currentUi.quickJournalFilterId.isNullOrBlank() ||
+                        !currentUi.quickCategoryFilterId.isNullOrBlank()
+                    val dividerIndex = if (hasQuickFilter) {
+                        null
+                    } else {
+                        FeedEngine.findPreviouslyShownDividerIndex(
+                            visibleArticles = processed,
+                            previouslySeenIds = sessionPreviouslySeenIds,
+                            sortOption = latestConfig.sortOption,
+                            searchQuery = latestSearch
+                        )
+                    }
                     _uiState.update { state ->
                         val nextNewIds = if (isAtTop) emptySet() else state.newArticleIds + newlyAddedIds
                         val nextToken = if (isAtTop) state.pendingScrollToTopToken + 1 else state.pendingScrollToTopToken
@@ -585,6 +626,36 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             prefs.updateSortOption(option)
         }
+    }
+
+    fun setSavedSortOption(option: SortOption) {
+        viewModelScope.launch {
+            prefs.updateSavedSortOption(option)
+        }
+    }
+
+    fun updateSavedSearchQuery(query: String) {
+        applyState(savedSearchQuery = query)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            prefs.updateThemeMode(mode)
+        }
+    }
+
+    fun toggleQuickJournalFilter(journalId: String) {
+        val next = if (_uiState.value.quickJournalFilterId == journalId) null else journalId
+        applyState(quickJournalId = next)
+    }
+
+    fun toggleQuickCategoryFilter(categoryId: String) {
+        val next = if (_uiState.value.quickCategoryFilterId == categoryId) null else categoryId
+        applyState(quickCategoryId = next)
+    }
+
+    fun clearQuickFilters() {
+        applyState(quickJournalId = null, quickCategoryId = null)
     }
 
     fun toggleCategory(categoryId: String) {
@@ -702,9 +773,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun clearAllSavedArticles() {
+    fun clearAllSavedArticles(): List<Article> {
+        val snapshot = _savedArticles.value
+        applyState(savedSearchQuery = "")
         viewModelScope.launch {
             prefs.clearAllSavedArticles()
+        }
+        return snapshot
+    }
+
+    fun restoreSavedArticles(articles: List<Article>) {
+        viewModelScope.launch {
+            prefs.restoreSavedArticles(articles)
         }
     }
 

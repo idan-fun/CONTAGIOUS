@@ -1,5 +1,6 @@
 package com.contagious.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -12,33 +13,39 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,11 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +73,152 @@ import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.ui.theme.ContagiousColors
+import com.contagious.app.ui.theme.DarkContagiousPalette
 import java.util.Locale
+
+/**
+ * Wraps [ArticleCard] in a Material 3 [SwipeToDismissBox] for one-thumb triage:
+ * - Swipe right: Save (Feed) or Return to Feed (Saved)
+ * - Swipe left: Remove
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeableArticleCard(
+    article: Article,
+    onOpenFullText: (Article) -> Unit,
+    onRemove: (Article) -> Unit,
+    onSave: ((Article) -> Unit)? = null,
+    onReturnToFeed: ((Article) -> Unit)? = null,
+    onOpenAuthorProfile: ((Article) -> Unit)? = null,
+    onOpenCitations: ((Article) -> Unit)? = null,
+    onShare: ((Article) -> Unit)? = null,
+    onFilterByJournal: ((String) -> Unit)? = null,
+    onFilterByCategory: ((String) -> Unit)? = null,
+    activeJournalFilterId: String? = null,
+    activeCategoryFilterId: String? = null,
+    fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    val startAction = onSave ?: onReturnToFeed
+    val isSaveAction = onSave != null
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    if (startAction != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        startAction(article)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onRemove(article)
+                    true
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = startAction != null,
+        enableDismissFromEndToStart = true,
+        modifier = modifier,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val bgColor by animateColorAsState(
+                targetValue = when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> ContagiousColors.SkyContainer
+                    SwipeToDismissBoxValue.EndToStart -> ContagiousColors.CrimsonSoft
+                    SwipeToDismissBoxValue.Settled -> ContagiousColors.Canvas
+                },
+                label = "SwipeBackgroundColor"
+            )
+            val alignment = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                else -> Alignment.CenterEnd
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(bgColor)
+                    .padding(horizontal = 22.dp),
+                contentAlignment = alignment
+            ) {
+                when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSaveAction) {
+                                    Icons.Default.Bookmark
+                                } else {
+                                    Icons.AutoMirrored.Filled.Undo
+                                },
+                                contentDescription = null,
+                                tint = ContagiousColors.Sky,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = if (isSaveAction) "Save" else "Return to Feed",
+                                color = ContagiousColors.Sky,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Remove",
+                                color = ContagiousColors.OnCrimsonSoft,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = ContagiousColors.OnCrimsonSoft,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    SwipeToDismissBoxValue.Settled -> Unit
+                }
+            }
+        }
+    ) {
+        ArticleCard(
+            article = article,
+            onOpenFullText = onOpenFullText,
+            onRemove = onRemove,
+            onSave = onSave,
+            onReturnToFeed = onReturnToFeed,
+            onOpenAuthorProfile = onOpenAuthorProfile,
+            onOpenCitations = onOpenCitations,
+            onShare = onShare,
+            onFilterByJournal = onFilterByJournal,
+            onFilterByCategory = onFilterByCategory,
+            activeJournalFilterId = activeJournalFilterId,
+            activeCategoryFilterId = activeCategoryFilterId,
+            fontScale = fontScale
+        )
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,19 +226,22 @@ fun ArticleCard(
     article: Article,
     onOpenFullText: (Article) -> Unit,
     onRemove: (Article) -> Unit,
-    onScrollToTop: () -> Unit,
     onSave: ((Article) -> Unit)? = null,
     onReturnToFeed: ((Article) -> Unit)? = null,
     onOpenAuthorProfile: ((Article) -> Unit)? = null,
     onOpenCitations: ((Article) -> Unit)? = null,
     onShare: ((Article) -> Unit)? = null,
+    onFilterByJournal: ((String) -> Unit)? = null,
+    onFilterByCategory: ((String) -> Unit)? = null,
+    activeJournalFilterId: String? = null,
+    activeCategoryFilterId: String? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
-    canScrollToTop: Boolean = true,
-    hasNewArticlesAbove: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val journal = ContagiousCatalog.journalById(article.journalId)
+    val isDark = ContagiousColors.IsDark
     var expanded by rememberSaveable(article.id) { mutableStateOf(false) }
+    val isJournalFiltered = activeJournalFilterId != null && activeJournalFilterId == article.journalId
 
     Card(
         modifier = modifier
@@ -93,16 +252,34 @@ fun ArticleCard(
         border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header row: Journal logo + name + Impact Factor + publish date
+            // Header row: Interactive Journal emblem + Journal name + High-signal study badge + IF / OA / compact date
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                JournalLogoBadge(
-                    journal = journal,
-                    fallbackTitle = article.journalName,
-                    size = 46.dp
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (onFilterByJournal != null) {
+                                Modifier
+                                    .semantics {
+                                        contentDescription = "Filter feed by ${article.journalName}"
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        onFilterByJournal(article.journalId)
+                                    }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    JournalLogoBadge(
+                        journal = journal,
+                        fallbackTitle = article.journalName,
+                        size = 46.dp
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -112,41 +289,53 @@ fun ArticleCard(
                     ) {
                         Text(
                             text = article.journalName,
-                            color = ContagiousColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            color = if (isJournalFiltered) ContagiousColors.Emerald else ContagiousColors.TextPrimary,
+                            style = MaterialTheme.typography.titleSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (onFilterByJournal != null) {
+                                        Modifier.clickable(role = Role.Button) {
+                                            onFilterByJournal(article.journalId)
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
-                        val pubType = article.publicationType?.trim()?.takeIf { it.isNotEmpty() } ?: "ARTICLE"
-                        val (badgeBg, badgeFg) = evidenceBadgeColors(pubType)
-                        Surface(
-                            color = badgeBg,
-                            shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
-                        ) {
-                            Text(
-                                text = pubType,
-                                color = badgeFg,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                        val pubType = article.publicationType?.trim()
+                        if (FeedEngine.isHighSignalPublicationType(pubType) && pubType != null) {
+                            val (badgeBg, badgeFg) = evidenceBadgeColors(pubType, isDark)
+                            Surface(
+                                color = badgeBg,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = pubType,
+                                    color = badgeFg,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         // Impact Factor pill
                         Surface(
                             color = ContagiousColors.TeaGoldSurface,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f))
+                            border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f)),
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         ) {
                             Text(
                                 text = String.format(Locale.US, "IF %.1f", article.impactFactor),
@@ -159,20 +348,24 @@ fun ArticleCard(
 
                         if (article.isOpenAccess) {
                             Surface(
-                                color = Color(0xFF0A3A2B),
-                                shape = RoundedCornerShape(6.dp)
+                                color = ContagiousColors.EmeraldContainer,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             ) {
                                 Text(
-                                    text = "OPEN ACCESS",
+                                    text = "OA",
                                     color = ContagiousColors.Emerald,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Schedule,
                                 contentDescription = null,
@@ -181,14 +374,11 @@ fun ArticleCard(
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = FeedEngine.formatRelativeAge(article.publishedDateIso)
-                                    .takeIf { it != article.publishedDateIso && it.isNotBlank() }
-                                    ?.let { "${article.publishedDateIso} · $it" }
-                                    ?: article.publishedDateIso,
+                                text = FeedEngine.formatCompactDate(article.publishedDateIso),
                                 color = ContagiousColors.TextMuted,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
                     }
@@ -197,7 +387,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Article Title
+            // Editorial serif Article Title (tapping also toggles abstract expansion)
             val cleanTitle = remember(article.title) {
                 article.title
                     .replace("&lt;", "<")
@@ -205,24 +395,27 @@ fun ArticleCard(
                     .replace(Regex("</?(?:i|b|em|strong|sup|sub|u|span)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
                     .replace(Regex("\\s+"), " ")
                     .trim()
-            }        
+            }
             Text(
                 text = cleanTitle,
                 color = ContagiousColors.TextPrimary,
-                fontSize = (16.5f * fontScale).sp,
-                lineHeight = (22f * fontScale).sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = (17.5f * fontScale).sp,
+                    lineHeight = (23.5f * fontScale).sp
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(9.dp))
 
-            // First Author (linked to public researcher profile) + tappable Citations badge
+            // First Author chip (opens in-app AuthorBottomSheet) + tappable Citations badge
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AuthorBadgeGroup(
-                    label = "First author: ",
                     authorName = article.firstAuthor,
                     countryCode = article.firstAuthorCountryCode,
                     fontScale = fontScale,
@@ -233,16 +426,19 @@ fun ArticleCard(
                     Surface(
                         color = ContagiousColors.TeaGoldSurface,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = onOpenCitations != null) {
+                            .clickable(
+                                enabled = onOpenCitations != null,
+                                role = Role.Button
+                            ) {
                                 onOpenCitations?.invoke(article)
                             }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FormatQuote,
@@ -255,22 +451,21 @@ fun ArticleCard(
                                 text = "Cited by ${formatCompactCount(article.citedByCount)}",
                                 color = ContagiousColors.TeaGold,
                                 fontSize = (11.5f * fontScale).sp,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = if (onOpenCitations != null) TextDecoration.Underline else TextDecoration.None
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
 
-            // Optional 1-line Semantic Scholar TL;DR callout (shown when distinct from Summary: fallback)
+            // Optional 1-line Semantic Scholar TL;DR callout
             val tldrText = article.tldr?.trim()?.takeIf { it.isNotEmpty() }
             val hasRealAbstract = article.description.isNotBlank() && !article.description.trimStart().startsWith("Recently published in ")
             val isTldrDuplicatedInDescription = hasRealAbstract && article.description.trimStart().startsWith("Summary:")
             if (tldrText != null && !isTldrDuplicatedInDescription) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                    color = Color(0xFF0A2620),
+                    color = ContagiousColors.TldrSurface,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
@@ -298,51 +493,83 @@ fun ArticleCard(
             }
             if (displayDescription.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                val formattedDescription: AnnotatedString = remember(displayDescription) {
-                    buildFormattedAbstract(displayDescription)
+                val headingColor = ContagiousColors.TextPrimary
+                val formattedDescription: AnnotatedString = remember(displayDescription, headingColor) {
+                    buildFormattedAbstract(displayDescription, headingColor)
                 }
                 Text(
                     text = formattedDescription,
                     color = ContagiousColors.TextSecondary,
                     fontSize = (13.5f * fontScale).sp,
-                    lineHeight = (20f * fontScale).sp,
+                    lineHeight = (20.5f * fontScale).sp,
                     maxLines = if (expanded) Int.MAX_VALUE else 4,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { expanded = !expanded }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded }
                 )
                 if (displayDescription.length > 210) {
-                    Text(
-                        text = if (expanded) "Show less" else "Read full summary",
-                        color = ContagiousColors.Emerald,
-                        fontSize = (12f * fontScale).sp,
-                        fontWeight = FontWeight.SemiBold,
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clickable { expanded = !expanded }
-                    )
+                            .heightIn(min = 36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { expanded = !expanded }
+                            .padding(vertical = 6.dp, horizontal = 2.dp)
+                    ) {
+                        Text(
+                            text = if (expanded) "Show less" else "Read full summary",
+                            color = ContagiousColors.Emerald,
+                            fontSize = (12.5f * fontScale).sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
 
-            // Category badges
+            // Interactive Category chips
             if (article.categoryIds.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     article.categoryIds.take(4).forEach { catId ->
                         val catName = ContagiousCatalog.categoryById(catId)?.shortName ?: catId
+                        val isCatActive = activeCategoryFilterId != null && activeCategoryFilterId == catId
                         Surface(
-                            color = ContagiousColors.SurfaceElevated,
+                            color = if (isCatActive) ContagiousColors.EmeraldContainer else ContagiousColors.SurfaceElevated,
                             shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder)
+                            border = BorderStroke(
+                                1.dp,
+                                if (isCatActive) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .then(
+                                    if (onFilterByCategory != null) {
+                                        Modifier
+                                            .semantics {
+                                                contentDescription = if (isCatActive) {
+                                                    "Clear $catName filter"
+                                                } else {
+                                                    "Filter feed by $catName"
+                                                }
+                                            }
+                                            .clickable(role = Role.Button) {
+                                                onFilterByCategory(catId)
+                                            }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         ) {
                             Text(
                                 text = catName,
-                                color = ContagiousColors.TextMuted,
+                                color = if (isCatActive) ContagiousColors.Emerald else ContagiousColors.TextMuted,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                fontWeight = if (isCatActive) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -351,32 +578,34 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Action row: Full Text + Save/To Feed + Remove + Share + Back to Top
+            // Streamlined Action row: Full Text + Save/To Feed + Share + Remove (no redundant per-card Back-to-Top)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
                     onClick = { onOpenFullText(article) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ContagiousColors.Emerald,
-                        contentColor = Color(0xFF04261B)
+                        contentColor = ContagiousColors.OnEmerald
                     ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Full Text",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -385,24 +614,25 @@ fun ArticleCard(
                 if (onSave != null) {
                     OutlinedButton(
                         onClick = { onSave(article) },
+                        modifier = Modifier.heightIn(min = 42.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.55f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color(0xFF0C2A3E),
+                            containerColor = ContagiousColors.SkyContainer,
                             contentColor = ContagiousColors.Sky
                         ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.BookmarkBorder,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Save",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -412,53 +642,29 @@ fun ArticleCard(
                 if (onReturnToFeed != null) {
                     OutlinedButton(
                         onClick = { onReturnToFeed(article) },
+                        modifier = Modifier.heightIn(min = 42.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.55f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color(0xFF0C2A3E),
+                            containerColor = ContagiousColors.SkyContainer,
                             contentColor = ContagiousColors.Sky
                         ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Undo,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "To Feed",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
-                }
-
-                OutlinedButton(
-                    onClick = { onRemove(article) },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, ContagiousColors.Crimson.copy(alpha = 0.55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = ContagiousColors.CrimsonSoft.copy(alpha = 0.45f),
-                        contentColor = Color(0xFFFDA4AF)
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "Remove",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
                 }
 
                 if (onShare != null) {
@@ -470,7 +676,7 @@ fun ArticleCard(
                             containerColor = ContagiousColors.SurfaceElevated,
                             contentColor = ContagiousColors.TextSecondary
                         ),
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Share,
@@ -480,55 +686,21 @@ fun ArticleCard(
                     }
                 }
 
-                // Compact utility action: Return to top of list (Material 3 40dp visual / 48dp touch target)
-                Box(modifier = Modifier.size(40.dp)) {
-                    OutlinedIconButton(
-                        onClick = onScrollToTop,
-                        enabled = canScrollToTop,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                hasNewArticlesAbove && canScrollToTop -> ContagiousColors.Emerald
-                                canScrollToTop -> ContagiousColors.SurfaceBorder
-                                else -> ContagiousColors.SurfaceBorder.copy(alpha = 0.45f)
-                            }
-                        ),
-                        colors = IconButtonDefaults.outlinedIconButtonColors(
-                            containerColor = if (hasNewArticlesAbove && canScrollToTop) {
-                                Color(0xFF0A3A2B)
-                            } else {
-                                ContagiousColors.SurfaceElevated
-                            },
-                            contentColor = if (hasNewArticlesAbove && canScrollToTop) {
-                                ContagiousColors.Emerald
-                            } else {
-                                ContagiousColors.TextSecondary
-                            },
-                            disabledContainerColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.4f),
-                            disabledContentColor = ContagiousColors.TextMuted.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VerticalAlignTop,
-                            contentDescription = if (hasNewArticlesAbove) {
-                                "New articles above — return to top of feed"
-                            } else {
-                                "Return to top of feed"
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    if (hasNewArticlesAbove && canScrollToTop) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 2.dp, y = (-2).dp)
-                                .size(8.dp)
-                                .background(ContagiousColors.Emerald, CircleShape)
-                        )
-                    }
+                OutlinedIconButton(
+                    onClick = { onRemove(article) },
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ContagiousColors.Crimson.copy(alpha = 0.5f)),
+                    colors = IconButtonDefaults.outlinedIconButtonColors(
+                        containerColor = ContagiousColors.CrimsonSoft.copy(alpha = if (isDark) 0.5f else 0.75f),
+                        contentColor = ContagiousColors.OnCrimsonSoft
+                    ),
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Remove article",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -537,7 +709,6 @@ fun ArticleCard(
 
 @Composable
 private fun AuthorBadgeGroup(
-    label: String,
     authorName: String,
     countryCode: String?,
     fontScale: Float,
@@ -556,49 +727,53 @@ private fun AuthorBadgeGroup(
         ),
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = onClick != null) {
-                onClick?.invoke()
-            }
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .semantics {
+                            contentDescription = "View profile for first author $authorName"
+                        }
+                        .clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
         ) {
             FlagPersonIcon(
                 countryCode = countryCode,
                 size = 18.dp
             )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                color = ContagiousColors.TextMuted,
-                fontSize = (12f * fontScale).sp,
-                fontWeight = FontWeight.Medium
-            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = authorName,
                 color = if (onClick != null) ContagiousColors.Sky else ContagiousColors.TextSecondary,
                 fontSize = (12f * fontScale).sp,
                 fontWeight = FontWeight.SemiBold,
-                textDecoration = if (onClick != null) TextDecoration.Underline else TextDecoration.None,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
             if (onClick != null) {
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = "Open researcher profile",
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = null,
                     tint = ContagiousColors.Sky,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
     }
 }
 
-fun buildFormattedAbstract(text: String): AnnotatedString {
+fun buildFormattedAbstract(
+    text: String,
+    headingColor: Color = DarkContagiousPalette.textPrimary
+): AnnotatedString {
     val ranges = FeedEngine.findAbstractSectionRanges(text)
     if (ranges.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
@@ -607,7 +782,7 @@ fun buildFormattedAbstract(text: String): AnnotatedString {
             addStyle(
                 style = SpanStyle(
                     fontWeight = FontWeight.Bold,
-                    color = ContagiousColors.TextPrimary
+                    color = headingColor
                 ),
                 start = range.first,
                 end = range.last + 1
@@ -616,17 +791,32 @@ fun buildFormattedAbstract(text: String): AnnotatedString {
     }
 }
 
-private fun evidenceBadgeColors(pubType: String): Pair<Color, Color> = when (pubType) {
-    "META", "SYS REV" -> Color(0xFF2B1D4A) to Color(0xFFC4B5FD)
-    "RCT" -> Color(0xFF0A3A2B) to ContagiousColors.Emerald
-    "GUIDE" -> ContagiousColors.TeaGoldSurface to ContagiousColors.TeaGold
-    "TRIAL" -> Color(0xFF0C2A3E) to ContagiousColors.Sky
-    "OBS STUDY", "COMP STUDY", "EVAL" -> Color(0xFF13333D) to Color(0xFF5EEAD4)
-    "REVIEW" -> Color(0xFF1E294B) to Color(0xFF93C5FD)
-    "CASE" -> Color(0xFF2D2516) to Color(0xFFFCD34D)
-    "ERRATUM", "RETRACTION" -> ContagiousColors.CrimsonSoft.copy(alpha = 0.65f) to Color(0xFFFDA4AF)
-    "EDITORIAL", "LETTER", "NEWS", "BRIEF" -> Color(0xFF242938) to Color(0xFFCBD5E1)
-    else -> ContagiousColors.SurfaceElevated to ContagiousColors.TextMuted
+private fun evidenceBadgeColors(pubType: String, isDark: Boolean): Pair<Color, Color> = if (isDark) {
+    when (pubType) {
+        "META", "SYS REV" -> Color(0xFF2B1D4A) to Color(0xFFC4B5FD)
+        "RCT" -> Color(0xFF0A3A2B) to Color(0xFF34D399)
+        "GUIDE" -> Color(0xFF2B2110) to Color(0xFFF59E0B)
+        "TRIAL" -> Color(0xFF0C2A3E) to Color(0xFF38BDF8)
+        "OBS STUDY", "COMP STUDY", "EVAL" -> Color(0xFF13333D) to Color(0xFF5EEAD4)
+        "REVIEW" -> Color(0xFF1E294B) to Color(0xFF93C5FD)
+        "CASE" -> Color(0xFF2D2516) to Color(0xFFFCD34D)
+        "ERRATUM", "RETRACTION" -> Color(0xFF3B1320).copy(alpha = 0.75f) to Color(0xFFFDA4AF)
+        "EDITORIAL", "LETTER", "NEWS", "BRIEF" -> Color(0xFF242938) to Color(0xFFCBD5E1)
+        else -> Color(0xFF15293B) to Color(0xFF94A3B8)
+    }
+} else {
+    when (pubType) {
+        "META", "SYS REV" -> Color(0xFFEDE9FE) to Color(0xFF6D28D9)
+        "RCT" -> Color(0xFFD1FAE5) to Color(0xFF047857)
+        "GUIDE" -> Color(0xFFFEF3C7) to Color(0xFFB45309)
+        "TRIAL" -> Color(0xFFE0F2FE) to Color(0xFF0369A1)
+        "OBS STUDY", "COMP STUDY", "EVAL" -> Color(0xFFCCFBF1) to Color(0xFF0F766E)
+        "REVIEW" -> Color(0xFFDBEAFE) to Color(0xFF1D4ED8)
+        "CASE" -> Color(0xFFFEF3C7) to Color(0xFF92400E)
+        "ERRATUM", "RETRACTION" -> Color(0xFFFFE4E6) to Color(0xFFBE123C)
+        "EDITORIAL", "LETTER", "NEWS", "BRIEF" -> Color(0xFFE2E8F0) to Color(0xFF334155)
+        else -> Color(0xFFF1F5F9) to Color(0xFF475569)
+    }
 }
 
 private fun formatCompactCount(count: Int): String = when {

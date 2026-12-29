@@ -16,17 +16,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,8 +40,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +56,9 @@ import androidx.compose.ui.unit.sp
 import com.contagious.app.model.Article
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
-import com.contagious.app.ui.components.ArticleCard
+import com.contagious.app.ui.components.FloatingBackToTopButton
+import com.contagious.app.ui.components.SortBar
+import com.contagious.app.ui.components.SwipeableArticleCard
 import com.contagious.app.ui.theme.ContagiousColors
 import kotlinx.coroutines.launch
 
@@ -56,6 +66,7 @@ import kotlinx.coroutines.launch
 fun SavedScreen(
     uiState: ContagiousUiState,
     onSelectSort: (SortOption) -> Unit,
+    onSearchChange: (String) -> Unit,
     onOpenFullText: (Article) -> Unit,
     onOpenAuthorProfile: (Article) -> Unit,
     onOpenCitations: (Article) -> Unit = {},
@@ -65,16 +76,22 @@ fun SavedScreen(
     onShareSavedArticles: (List<Article>) -> Unit,
     onClearAllSaved: () -> Unit,
     onGoToFeed: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
     val savedArticles = uiState.savedArticles
-    val listState = rememberLazyListState()
+    val totalSavedCount = uiState.totalSavedCount
     val coroutineScope = rememberCoroutineScope()
-    val isScrolledFromTop by remember {
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
+
+    val isScrolledFromTop by remember(listState) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
         }
+    }
+    val showBackToTopFab by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
     }
 
     fun scrollToTop() {
@@ -86,10 +103,53 @@ fun SavedScreen(
         }
     }
 
-    LaunchedEffect(config.sortOption) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.animateScrollToItem(0)
+    var previousSort by remember { mutableStateOf(config.savedSortOption) }
+    LaunchedEffect(config.savedSortOption) {
+        if (previousSort != config.savedSortOption) {
+            previousSort = config.savedSortOption
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.animateScrollToItem(0)
+            }
         }
+    }
+
+    if (showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmDialog = false },
+            containerColor = ContagiousColors.Surface,
+            titleContentColor = ContagiousColors.TextPrimary,
+            textContentColor = ContagiousColors.TextSecondary,
+            title = {
+                Text(
+                    text = "Clear all saved articles?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "This will remove all $totalSavedCount saved ${if (totalSavedCount == 1) "article" else "articles"} from your reading list. You can tap Undo right after if needed."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showClearConfirmDialog = false
+                        onClearAllSaved()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ContagiousColors.Crimson,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Clear All", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirmDialog = false }) {
+                    Text("Cancel", color = ContagiousColors.TextSecondary)
+                }
+            }
+        )
     }
 
     Column(
@@ -116,7 +176,7 @@ fun SavedScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        color = Color(0xFF0C2A3E),
+                        color = ContagiousColors.SkyContainer,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, ContagiousColors.Sky.copy(alpha = 0.5f)),
                         modifier = Modifier.size(40.dp)
@@ -141,7 +201,11 @@ fun SavedScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${savedArticles.size} saved for later reading",
+                            text = if (uiState.savedSearchQuery.isNotBlank()) {
+                                "${savedArticles.size} of $totalSavedCount matching"
+                            } else {
+                                "$totalSavedCount saved for later reading"
+                            },
                             color = ContagiousColors.Sky,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -151,9 +215,10 @@ fun SavedScreen(
                     }
                 }
 
-                if (savedArticles.isNotEmpty()) {
+                if (totalSavedCount > 0) {
                     TextButton(
                         onClick = { onShareSavedArticles(savedArticles) },
+                        enabled = savedArticles.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
@@ -171,19 +236,19 @@ fun SavedScreen(
                         )
                     }
                     TextButton(
-                        onClick = onClearAllSaved,
+                        onClick = { showClearConfirmDialog = true },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
                             contentDescription = null,
-                            tint = Color(0xFFFDA4AF),
+                            tint = ContagiousColors.OnCrimsonSoft,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Clear",
-                            color = Color(0xFFFDA4AF),
+                            color = ContagiousColors.OnCrimsonSoft,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
                         )
@@ -192,59 +257,7 @@ fun SavedScreen(
             }
         }
 
-        if (savedArticles.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SortOption.entries.forEach { option ->
-                    val selected = config.sortOption == option
-                    Surface(
-                        color = if (selected) ContagiousColors.Emerald else ContagiousColors.Surface,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) ContagiousColors.Emerald else ContagiousColors.SurfaceBorder
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectSort(option) }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ArrowDownward,
-                                contentDescription = null,
-                                tint = if (selected) Color(0xFF04261B) else ContagiousColors.TextMuted,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = when (option) {
-                                    SortOption.PUBLISH_DATE_DESC -> "Date"
-                                    SortOption.IMPACT_FACTOR_DESC -> "Impact"
-                                    SortOption.H_INDEX_DESC -> "h-index"
-                                    SortOption.CITATIONS_DESC -> "Cites"
-                                },
-                                color = if (selected) Color(0xFF04261B) else ContagiousColors.TextSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (savedArticles.isEmpty()) {
+        if (totalSavedCount == 0) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -269,7 +282,7 @@ fun SavedScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Tap the Saved button on any article in your Feed to move it here for later reading.",
+                        text = "Tap Save (or swipe right) on any article in your Feed to move it here for later reading.",
                         color = ContagiousColors.TextMuted,
                         fontSize = 13.5.sp,
                         textAlign = TextAlign.Center
@@ -279,7 +292,7 @@ fun SavedScreen(
                         onClick = onGoToFeed,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ContagiousColors.Emerald,
-                            contentColor = Color(0xFF04261B)
+                            contentColor = ContagiousColors.OnEmerald
                         )
                     ) {
                         Text("Browse Feed", fontWeight = FontWeight.Bold)
@@ -287,31 +300,126 @@ fun SavedScreen(
                 }
             }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                itemsIndexed(
-                    items = savedArticles,
-                    key = { _, article -> article.id }
-                ) { index, article ->
-                    ArticleCard(
-                        article = article,
-                        onOpenFullText = onOpenFullText,
-                        onRemove = onRemoveSaved,
-                        onOpenAuthorProfile = onOpenAuthorProfile,
-                        onOpenCitations = onOpenCitations,
-                        onShare = onShareArticle,
-                        onScrollToTop = ::scrollToTop,
-                        onSave = null,
-                        onReturnToFeed = onReturnToFeed,
-                        fontScale = config.fontScale,
-                        canScrollToTop = index > 0 || isScrolledFromTop,
-                        modifier = Modifier.animateItem()
-                    )
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 84.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item(key = "saved_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SortBar(
+                                selectedOption = config.savedSortOption,
+                                onSelectSort = onSelectSort
+                            )
+
+                            if (totalSavedCount >= 3 || uiState.savedSearchQuery.isNotBlank()) {
+                                OutlinedTextField(
+                                    value = uiState.savedSearchQuery,
+                                    onValueChange = onSearchChange,
+                                    placeholder = {
+                                        Text(
+                                            text = "Search saved articles…",
+                                            color = ContagiousColors.TextMuted,
+                                            fontSize = 13.5.sp
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = ContagiousColors.TextMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (uiState.savedSearchQuery.isNotEmpty()) {
+                                            IconButton(onClick = { onSearchChange("") }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Clear,
+                                                    contentDescription = "Clear search",
+                                                    tint = ContagiousColors.TextMuted,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = ContagiousColors.Surface,
+                                        unfocusedContainerColor = ContagiousColors.Surface,
+                                        focusedBorderColor = ContagiousColors.Sky,
+                                        unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                                        focusedTextColor = ContagiousColors.TextPrimary,
+                                        unfocusedTextColor = ContagiousColors.TextPrimary
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    if (savedArticles.isEmpty()) {
+                        item(key = "saved_search_empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 44.dp, horizontal = 16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "No saved articles matching \"${uiState.savedSearchQuery.trim()}\"",
+                                        color = ContagiousColors.TextPrimary,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Button(
+                                        onClick = { onSearchChange("") },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ContagiousColors.Sky,
+                                            contentColor = ContagiousColors.OnSky
+                                        )
+                                    ) {
+                                        Text("Clear Search", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(
+                            items = savedArticles,
+                            key = { article -> article.id }
+                        ) { article ->
+                            SwipeableArticleCard(
+                                article = article,
+                                onOpenFullText = onOpenFullText,
+                                onRemove = onRemoveSaved,
+                                onOpenAuthorProfile = onOpenAuthorProfile,
+                                onOpenCitations = onOpenCitations,
+                                onShare = onShareArticle,
+                                onSave = null,
+                                onReturnToFeed = onReturnToFeed,
+                                fontScale = config.fontScale,
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    }
                 }
+
+                FloatingBackToTopButton(
+                    visible = showBackToTopFab,
+                    onClick = ::scrollToTop,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 16.dp)
+                )
             }
         }
     }

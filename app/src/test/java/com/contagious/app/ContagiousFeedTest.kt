@@ -1287,4 +1287,63 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `formatCompactDate returns concise relative or calendar dates`() {
+        assertEquals("Today", FeedEngine.formatCompactDate("2026-12-26", today = today))
+        assertEquals("Yesterday", FeedEngine.formatCompactDate("2026-12-25", today = today))
+        assertEquals("6d ago", FeedEngine.formatCompactDate("2026-12-20", today = today))
+        assertEquals("Dec 10", FeedEngine.formatCompactDate("2026-12-10", today = today))
+        assertEquals("Oct 1, 2025", FeedEngine.formatCompactDate("2025-10-01", today = today))
+    }
+
+    @Test
+    fun `isHighSignalPublicationType hides generic ARTICLE badge`() {
+        assertFalse(FeedEngine.isHighSignalPublicationType(null))
+        assertFalse(FeedEngine.isHighSignalPublicationType(""))
+        assertFalse(FeedEngine.isHighSignalPublicationType("ARTICLE"))
+        assertFalse(FeedEngine.isHighSignalPublicationType(" article "))
+        assertTrue(FeedEngine.isHighSignalPublicationType("RCT"))
+        assertTrue(FeedEngine.isHighSignalPublicationType("META"))
+        assertTrue(FeedEngine.isHighSignalPublicationType("GUIDE"))
+        assertTrue(FeedEngine.isHighSignalPublicationType("RETRACTION"))
+    }
+
+    @Test
+    fun `processFeed supports quick journal and category filters`() {
+        val config = FeedConfig(maxDaysToKeep = 30)
+        val byJournal = FeedEngine.processFeed(
+            articles = sampleArticles,
+            config = config,
+            today = today,
+            quickJournalId = "nejm"
+        )
+        assertEquals(listOf("a2"), byJournal.map { it.id })
+
+        val byCategory = FeedEngine.processFeed(
+            articles = sampleArticles,
+            config = config,
+            today = today,
+            quickCategoryId = "mycology"
+        )
+        assertEquals(listOf("a3"), byCategory.map { it.id })
+    }
+
+    @Test
+    fun `filterAndSortSaved searches and sorts independently`() {
+        val byImpact = FeedEngine.filterAndSortSaved(
+            articles = sampleArticles,
+            sortOption = SortOption.IMPACT_FACTOR_DESC,
+            searchQuery = ""
+        )
+        assertEquals(listOf("a2", "a1", "a4", "a3"), byImpact.map { it.id })
+
+        val searched = FeedEngine.filterAndSortSaved(
+            articles = sampleArticles,
+            sortOption = SortOption.PUBLISH_DATE_DESC,
+            searchQuery = "klebsiella"
+        )
+        assertEquals(listOf("a1"), searched.map { it.id })
+    }
 }
+
