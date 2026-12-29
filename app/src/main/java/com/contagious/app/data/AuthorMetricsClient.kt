@@ -24,7 +24,9 @@ class AuthorMetricsClient(
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build(),
-    private val openAlexWorksUrl: String = "https://api.openalex.org/works"
+    private val openAlexWorksUrl: String = "https://api.openalex.org/works",
+    private val pubMedEfetchUrl: String = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+    private val crossrefWorksUrl: String = "https://api.crossref.org/works"
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -33,25 +35,90 @@ class AuthorMetricsClient(
         private const val BATCH_SIZE = 100
         private const val FIELDS = "authors.authorId,authors.name,authors.url,authors.hIndex,abstract"
         private const val OPENALEX_BATCH_SIZE = 40
-        fun isPlaceholderDescription(text: String): Boolean = text.trim().isEmpty() || text.trim().startsWith("Recently published in ")
-        internal fun cleanAbstract(raw: String?): String = raw?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
-        internal fun reconstructOpenAlexAbstract(invertedIndex: Map<String, List<Int>>?): String = if (invertedIndex.isNullOrEmpty()) "" else cleanAbstract(invertedIndex.flatMap { (word, positions) -> positions.map { it to word } }.sortedBy { it.first }.joinToString(" ") { it.second })
+        private const val PUBMED_BATCH_SIZE = 50
+        private const val CROSSREF_MAX_LOOKUPS = 15
+        private const val USER_AGENT = "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)"
+        private val HTML_TAG_REGEX = Regex("<[^>]+>")
+        private val MULTI_SPACE_REGEX = Regex("\\s+")
+        private val PUBMED_ARTICLE_REGEX = Regex(
+            "<PubmedArticle>(.*?)</PubmedArticle>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val PUBMED_PMID_REGEX = Regex(
+            "<PMID[^>]*>(\\d+)</PMID>",
+            RegexOption.IGNORE_CASE
+        )
+        private val PUBMED_ABSTRACT_TEXT_REGEX = Regex(
+            "<AbstractText(?:\\s+[^>]*Label=\"([^\"]+)\"[^>]*)?[^>]*>(.*?)</AbstractText>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+
+        fun isPlaceholderDescription(text: String): Boolean =
+            text.trim().isEmpty() || text.trim().startsWith("Recently published in ")
+
+        internal fun cleanAbstract(raw: String?): String {
+            if (raw.isNullOrBlank()) return ""
+            return raw
+                .replace(Regex("</?(?:jats:)?(?:p|title|sec|br\\s*/?)>", RegexOption.IGNORE_CASE), "\n")
+                .replace(HTML_TAG_REGEX, " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&nbsp;", " ")
+                .lines()
+                .map { it.replace(MULTI_SPACE_REGEX, " ").trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n")
+        }
+
+        internal fun reconstructOpenAlexAbstract(invertedIndex: Map<String, List<Int>>?): String =
+            if (invertedIndex.isNullOrEmpty()) ""
+            else cleanAbstract(
+                invertedIndex.flatMap { (word, positions) -> positions.map { it to word } }
+                    .sortedBy { it.first }
+                    .joinToString(" ") { it.second }
+            )
+
+        internal fun parsePubMedAbstractsXml(xml: String): Map<String, String> {
+            if (xml.isBlank()) return emptyMap()
+            val result = mutableMapOf<String, String>()
+            PUBMED_ARTICLE_REGEX.findAll(xml).forEach { articleMatch ->
+                val block = articleMatch.groupValues[1]
+                val pmid = PUBMED_PMID_REGEX.find(block)?.groupValues?.get(1)?.trim()
+                    ?.takeIf { it.isNotEmpty() } ?: return@forEach
+                val parts = PUBMED_ABSTRACT_TEXT_REGEX.findAll(block).mapNotNull { match ->
+                    val label = match.groupValues[1].trim()
+                    val body = cleanAbstract(match.groupValues[2])
+                    if (body.isBlank()) null
+                    else if (label.isNotBlank()) "$label: $body" else body
+                }.toList()
+                if (parts.isNotEmpty()) {
+                    result[pmid] = parts.joinToString("\n")
+                }
+            }
+            return result
+        }
     }
 
     suspend fun enrichFirstAuthors(articles: List<Article>): List<Article> = withContext(Dispatchers.IO) {
         if (articles.isEmpty()) return@withContext articles
 
-        // Map each lookup-eligible article index to its Semantic Scholar external paper ID
-        val indexedLookupIds = articles.mapIndexedNotNull { index, article ->
-            if (!isPlaceholderDescription(article.description) && article.firstAuthorHIndex != null && !article.firstAuthorProfileUrl.isNullOrBlank()) {
+        val updated = articles.toMutableList()
+
+        // 1. Semantic Scholar batch lookup (h-index, profile URL, abstract)
+        val indexedLookupIds = updated.mapIndexedNotNull { index, article ->
+            if (!isPlaceholderDescription(article.description) &&
+                article.firstAuthorHIndex != null &&
+                !article.firstAuthorProfileUrl.isNullOrBlank()
+            ) {
                 return@mapIndexedNotNull null
             }
             val externalId = buildLookupId(article) ?: return@mapIndexedNotNull null
             index to externalId
         }
-        if (indexedLookupIds.isEmpty()) return@withContext articles
-
-        val updated = articles.toMutableList()
         indexedLookupIds.chunked(BATCH_SIZE).forEach { chunk ->
             val paperIds = chunk.map { it.second }
             val batchResult = runCatching { fetchBatch(paperIds) }.getOrNull() ?: return@forEach
@@ -66,11 +133,62 @@ class AuthorMetricsClient(
                 updated[articleIndex] = existing.copy(
                     firstAuthorProfileUrl = resolvedProfileUrl,
                     firstAuthorHIndex = firstAuthor?.hIndex ?: existing.firstAuthorHIndex,
-                    description = if (isPlaceholderDescription(existing.description)) cleanAbstract(paper.abstractText).ifBlank { existing.description } else existing.description
+                    description = if (isPlaceholderDescription(existing.description)) {
+                        cleanAbstract(paper.abstractText).ifBlank { existing.description }
+                    } else {
+                        existing.description
+                    }
                 )
             }
         }
-        val missingAbstracts = updated.mapIndexedNotNull { idx, art -> if (isPlaceholderDescription(art.description) && !art.doi.isNullOrBlank()) idx to art.doi.trim() else null }; missingAbstracts.chunked(OPENALEX_BATCH_SIZE).forEach { chunk -> val byDoi = runCatching { fetchOpenAlexAbstracts(chunk.map { it.second }) }.getOrNull() ?: return@forEach; chunk.forEach { (idx, doi) -> val found = byDoi[doi.lowercase()]; if (!found.isNullOrBlank()) updated[idx] = updated[idx].copy(description = found) } }
+
+        // 2. OpenAlex batch fallback for remaining missing abstracts (by DOI)
+        val missingForOpenAlex = updated.mapIndexedNotNull { idx, art ->
+            if (isPlaceholderDescription(art.description) && !art.doi.isNullOrBlank()) {
+                idx to art.doi.trim()
+            } else null
+        }
+        missingForOpenAlex.chunked(OPENALEX_BATCH_SIZE).forEach { chunk ->
+            val byDoi = runCatching { fetchOpenAlexAbstracts(chunk.map { it.second }) }.getOrNull()
+                ?: return@forEach
+            chunk.forEach { (idx, doi) ->
+                val found = byDoi[doi.lowercase()]
+                if (!found.isNullOrBlank()) {
+                    updated[idx] = updated[idx].copy(description = found)
+                }
+            }
+        }
+
+        // 3. PubMed E-utilities batch fallback for remaining missing abstracts (by PMID)
+        val missingForPubMed = updated.mapIndexedNotNull { idx, art ->
+            if (isPlaceholderDescription(art.description) && !art.pmid.isNullOrBlank()) {
+                idx to art.pmid.trim()
+            } else null
+        }
+        missingForPubMed.chunked(PUBMED_BATCH_SIZE).forEach { chunk ->
+            val byPmid = runCatching { fetchPubMedAbstracts(chunk.map { it.second }) }.getOrNull()
+                ?: return@forEach
+            chunk.forEach { (idx, pmid) ->
+                val found = byPmid[pmid]
+                if (!found.isNullOrBlank()) {
+                    updated[idx] = updated[idx].copy(description = found)
+                }
+            }
+        }
+
+        // 4. Crossref DOI fallback for a small batch of remaining missing abstracts
+        val missingForCrossref = updated.mapIndexedNotNull { idx, art ->
+            if (isPlaceholderDescription(art.description) && !art.doi.isNullOrBlank()) {
+                idx to art.doi.trim()
+            } else null
+        }.take(CROSSREF_MAX_LOOKUPS)
+        missingForCrossref.forEach { (idx, doi) ->
+            val found = runCatching { fetchCrossrefAbstract(doi) }.getOrNull()
+            if (!found.isNullOrBlank()) {
+                updated[idx] = updated[idx].copy(description = found)
+            }
+        }
+
         updated
     }
 
@@ -91,7 +209,7 @@ class AuthorMetricsClient(
             .url(url)
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .header("Accept", "application/json")
-            .header("User-Agent", "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)")
+            .header("User-Agent", USER_AGENT)
             .build()
 
         httpClient.newCall(request).execute().use { response ->
@@ -103,7 +221,79 @@ class AuthorMetricsClient(
             return json.decodeFromString<List<S2BatchPaperDto?>>(body)
         }
     }
-    private fun fetchOpenAlexAbstracts(dois: List<String>): Map<String, String> { val filter = "doi:" + dois.joinToString("|") { "https://doi.org/${it.lowercase()}" }; val url = openAlexWorksUrl.toHttpUrl().newBuilder().addQueryParameter("filter", filter).addQueryParameter("select", "doi,abstract_inverted_index").addQueryParameter("per-page", dois.size.toString()).build(); val request = Request.Builder().url(url).get().header("Accept", "application/json").header("User-Agent", "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)").build(); httpClient.newCall(request).execute().use { response -> if (!response.isSuccessful) throw IllegalStateException("OpenAlex HTTP ${response.code}"); val body = response.body?.string().orEmpty(); if (body.isBlank()) return emptyMap(); return json.decodeFromString<OpenAlexWorksResponse>(body).results.mapNotNull { w -> val d = w.doi?.removePrefix("https://doi.org/")?.removePrefix("http://doi.org/")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null; val a = reconstructOpenAlexAbstract(w.abstractInvertedIndex).takeIf { it.isNotBlank() } ?: return@mapNotNull null; d to a }.toMap() } }
+
+    private fun fetchOpenAlexAbstracts(dois: List<String>): Map<String, String> {
+        val filter = "doi:" + dois.joinToString("|") { it.lowercase() }
+        val url = openAlexWorksUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("filter", filter)
+            .addQueryParameter("select", "doi,abstract_inverted_index")
+            .addQueryParameter("per-page", dois.size.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("OpenAlex HTTP ${response.code}")
+            }
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return emptyMap()
+            return json.decodeFromString<OpenAlexWorksResponse>(body).results.mapNotNull { work ->
+                val doi = work.doi
+                    ?.removePrefix("https://doi.org/")
+                    ?.removePrefix("http://doi.org/")
+                    ?.trim()
+                    ?.lowercase()
+                    ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val abstract = reconstructOpenAlexAbstract(work.abstractInvertedIndex)
+                    .takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                doi to abstract
+            }.toMap()
+        }
+    }
+
+    private fun fetchPubMedAbstracts(pmids: List<String>): Map<String, String> {
+        val url = pubMedEfetchUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("db", "pubmed")
+            .addQueryParameter("id", pmids.joinToString(","))
+            .addQueryParameter("retmode", "xml")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/xml")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("PubMed E-utilities HTTP ${response.code}")
+            }
+            val body = response.body?.string().orEmpty()
+            return parsePubMedAbstractsXml(body)
+        }
+    }
+
+    private fun fetchCrossrefAbstract(doi: String): String? {
+        val url = crossrefWorksUrl.toHttpUrl().newBuilder()
+            .addPathSegments(doi)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            val raw = json.decodeFromString<CrossrefWorkResponse>(body).message?.abstractText
+            return cleanAbstract(raw).takeIf { it.isNotBlank() }
+        }
+    }
 }
 
 @Serializable
@@ -125,5 +315,24 @@ private data class S2AuthorDto(
     val url: String? = null,
     val hIndex: Int? = null
 )
-@Serializable private data class OpenAlexWorksResponse(val results: List<OpenAlexWorkDto> = emptyList())
-@Serializable private data class OpenAlexWorkDto(val doi: String? = null, @SerialName("abstract_inverted_index") val abstractInvertedIndex: Map<String, List<Int>>? = null)
+
+@Serializable
+private data class OpenAlexWorksResponse(
+    val results: List<OpenAlexWorkDto> = emptyList()
+)
+
+@Serializable
+private data class OpenAlexWorkDto(
+    val doi: String? = null,
+    @SerialName("abstract_inverted_index") val abstractInvertedIndex: Map<String, List<Int>>? = null
+)
+
+@Serializable
+private data class CrossrefWorkResponse(
+    val message: CrossrefWorkMessage? = null
+)
+
+@Serializable
+private data class CrossrefWorkMessage(
+    @SerialName("abstract") val abstractText: String? = null
+)

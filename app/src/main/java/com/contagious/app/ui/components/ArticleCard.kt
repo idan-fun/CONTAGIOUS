@@ -57,7 +57,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -333,41 +332,33 @@ fun ArticleCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
             // Description / Abstract with bold section titles
             val hasRealAbstract = article.description.isNotBlank() && !article.description.trimStart().startsWith("Recently published in ")
             if (hasRealAbstract) {
-            val formattedDescription: AnnotatedString = remember(article.description) {
-                buildFormattedAbstract(article.description)
-            }
-            Text(
-                text = formattedDescription,
-                color = ContagiousColors.TextSecondary,
-                fontSize = (13.5f * fontScale).sp,
-                lineHeight = (20f * fontScale).sp,
-                maxLines = if (expanded) Int.MAX_VALUE else 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable { expanded = !expanded }
-            )
-            if (article.description.length > 210) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val formattedDescription: AnnotatedString = remember(article.description) {
+                    buildFormattedAbstract(article.description)
+                }
                 Text(
-                    text = if (expanded) "Show less" else "Read full summary",
-                    color = ContagiousColors.Emerald,
-                    fontSize = (12f * fontScale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clickable { expanded = !expanded }
+                    text = formattedDescription,
+                    color = ContagiousColors.TextSecondary,
+                    fontSize = (13.5f * fontScale).sp,
+                    lineHeight = (20f * fontScale).sp,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { expanded = !expanded }
                 )
-            }
-            } else {
-                Text(
-                    text = "No abstract provided by publisher — tap Full Text to read.",
-                    color = ContagiousColors.TextMuted,
-                    fontSize = (12f * fontScale).sp,
-                    fontStyle = FontStyle.Italic
-                )
+                if (article.description.length > 210) {
+                    Text(
+                        text = if (expanded) "Show less" else "Read full summary",
+                        color = ContagiousColors.Emerald,
+                        fontSize = (12f * fontScale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clickable { expanded = !expanded }
+                    )
+                }
             }
 
             // Category badges

@@ -75,6 +75,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             _savedArticles.value = initialSaved
             val initialConfig = prefs.configFlow.first()
             applyState(config = initialConfig, articles = _rawArticles.value, saved = initialSaved)
+            if (cached.any { AuthorMetricsClient.isPlaceholderDescription(it.description) }) {
+                enrichAuthorsInBackground(cached, persistCache = true)
+            }
             refreshFeed(force = true)
 
             launch {
