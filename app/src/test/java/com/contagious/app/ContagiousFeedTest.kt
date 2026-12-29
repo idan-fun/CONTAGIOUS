@@ -449,4 +449,60 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `assigns article type to every parsed Europe PMC article including fallback`() {
+        val mockJson = """
+            {
+              "hitCount": 4,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "t1",
+                    "doi": "10.1016/t1",
+                    "title": "Observational Cohort",
+                    "abstractText": "Cohort study.",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "The Lancet Infectious Diseases", "issn": "1473-3099" } },
+                    "pubTypeList": { "pubType": ["Journal Article", "Observational Study"] }
+                  },
+                  {
+                    "id": "t2",
+                    "doi": "10.1016/t2",
+                    "title": "Research Letter",
+                    "abstractText": "Short report.",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "The Lancet Infectious Diseases", "issn": "1473-3099" } },
+                    "pubTypeList": { "pubType": ["Research Letter", "Journal Article"] }
+                  },
+                  {
+                    "id": "t3",
+                    "doi": "10.1016/t3",
+                    "title": "Generic Journal Article",
+                    "abstractText": "Standard study.",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "The Lancet Infectious Diseases", "issn": "1473-3099" } },
+                    "pubTypeList": { "pubType": ["Journal Article"] }
+                  },
+                  {
+                    "id": "t4",
+                    "doi": "10.1016/t4",
+                    "title": "Missing PubType",
+                    "abstractText": "No pubTypeList field.",
+                    "firstPublicationDate": "2026-12-20",
+                    "journalInfo": { "journal": { "title": "The Lancet Infectious Diseases", "issn": "1473-3099" } }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val client = EuropePmcClient()
+        val articles = client.parseResponseJson(mockJson)
+        assertEquals(4, articles.size)
+        assertEquals("OBS STUDY", articles[0].publicationType)
+        assertEquals("BRIEF", articles[1].publicationType)
+        assertEquals("ARTICLE", articles[2].publicationType)
+        assertEquals("ARTICLE", articles[3].publicationType)
+        assertTrue(com.contagious.app.data.OfflineSampleData.buildSampleArticles(today).all { !it.publicationType.isNullOrBlank() })
+    }
 }

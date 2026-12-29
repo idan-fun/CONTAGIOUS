@@ -653,7 +653,8 @@ object FeedEngine {
                     article.title.lowercase().contains(normalizedSearch) ||
                         article.description.lowercase().contains(normalizedSearch) ||
                         article.firstAuthor.lowercase().contains(normalizedSearch) ||
-                        article.journalName.lowercase().contains(normalizedSearch)
+                        article.journalName.lowercase().contains(normalizedSearch) ||
+                        (article.publicationType?.lowercase()?.contains(normalizedSearch) == true)
                 }
             }
             .distinctBy { it.id }
@@ -725,7 +726,8 @@ object FeedEngine {
             appendLine()
             articles.forEachIndexed { index, article ->
                 appendLine("${index + 1}. ${article.title}")
-                appendLine("   ${article.journalName} (IF ${String.format(java.util.Locale.US, "%.1f", article.impactFactor)}) · ${article.publishedDateIso} · ${article.firstAuthor}")
+                val pubType = article.publicationType?.trim()?.takeIf { it.isNotEmpty() } ?: "ARTICLE"
+                appendLine("   [$pubType] ${article.journalName} (IF ${String.format(java.util.Locale.US, "%.1f", article.impactFactor)}) · ${article.publishedDateIso} · ${article.firstAuthor}")
                 val identifiers = listOfNotNull(
                     article.doi?.takeIf { it.isNotBlank() }?.let { "DOI: $it" },
                     article.pmid?.takeIf { it.isNotBlank() }?.let { "PMID: $it" }

@@ -122,23 +122,22 @@ fun ArticleCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        article.publicationType?.takeIf { it.isNotBlank() }?.let { pubType ->
-                            val (badgeBg, badgeFg) = evidenceBadgeColors(pubType)
-                            Surface(
-                                color = badgeBg,
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
-                            ) {
-                                Text(
-                                    text = pubType,
-                                    color = badgeFg,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                        val pubType = article.publicationType?.trim()?.takeIf { it.isNotEmpty() } ?: "ARTICLE"
+                        val (badgeBg, badgeFg) = evidenceBadgeColors(pubType)
+                        Surface(
+                            color = badgeBg,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = pubType,
+                                color = badgeFg,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(3.dp))
@@ -587,7 +586,11 @@ private fun evidenceBadgeColors(pubType: String): Pair<Color, Color> = when (pub
     "RCT" -> Color(0xFF0A3A2B) to ContagiousColors.Emerald
     "GUIDE" -> ContagiousColors.TeaGoldSurface to ContagiousColors.TeaGold
     "TRIAL" -> Color(0xFF0C2A3E) to ContagiousColors.Sky
+    "OBS STUDY", "COMP STUDY", "EVAL" -> Color(0xFF13333D) to Color(0xFF5EEAD4)
     "REVIEW" -> Color(0xFF1E294B) to Color(0xFF93C5FD)
+    "CASE" -> Color(0xFF2D2516) to Color(0xFFFCD34D)
+    "ERRATUM", "RETRACTION" -> ContagiousColors.CrimsonSoft.copy(alpha = 0.65f) to Color(0xFFFDA4AF)
+    "EDITORIAL", "LETTER", "NEWS", "BRIEF" -> Color(0xFF242938) to Color(0xFFCBD5E1)
     else -> ContagiousColors.SurfaceElevated to ContagiousColors.TextMuted
 }
 

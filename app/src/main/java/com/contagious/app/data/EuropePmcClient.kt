@@ -459,22 +459,43 @@ class EuropePmcClient(
         )
     }
 
-    private fun extractEvidencePublicationType(item: EpmcArticleDto): String? {
+    private fun extractEvidencePublicationType(item: EpmcArticleDto): String {
         val types = item.pubTypeList?.pubType.orEmpty()
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-        if (types.isEmpty()) return null
+        if (types.isEmpty()) return "ARTICLE"
         return when {
             types.any { it.contains("meta-analysis") } -> "META"
             types.any { it.contains("systematic review") } -> "SYS REV"
             types.any { it.contains("randomized controlled trial") } -> "RCT"
-            types.any { it.contains("guideline") } -> "GUIDE"
+            types.any { it.contains("guideline") || it.contains("consensus") } -> "GUIDE"
             types.any { it.contains("clinical trial") || it.contains("multicenter study") } -> "TRIAL"
+            types.any { it.contains("observational study") || it.contains("cohort") } -> "OBS STUDY"
+            types.any { it.contains("comparative study") } -> "COMP STUDY"
+            types.any { it.contains("evaluation study") || it.contains("validation study") } -> "EVAL"
             types.any { it == "review" || it.endsWith(" review") } -> "REVIEW"
             types.any { it.contains("case report") } -> "CASE"
+            types.any {
+                it.contains("research letter") ||
+                    it.contains("brief report") ||
+                    it.contains("short communication") ||
+                    it.contains("dispatch")
+            } -> "BRIEF"
             types.any { it == "editorial" } -> "EDITORIAL"
-            types.any { it == "letter" || it == "comment" } -> "LETTER"
-            else -> null
+            types.any { it == "news" } -> "NEWS"
+            types.any { it == "letter" || it == "comment" || it.contains("correspondence") } -> "LETTER"
+            types.any { it.contains("erratum") || it.contains("correction") || it.contains("corrigendum") } -> "ERRATUM"
+            types.any { it.contains("retraction") || it.contains("retracted") } -> "RETRACTION"
+            types.any { it.contains("preprint") } -> "PREPRINT"
+            types.any {
+                it == "journal article" ||
+                    it == "research-article" ||
+                    it == "research article" ||
+                    it == "original article" ||
+                    it == "clinical study" ||
+                    it == "article"
+            } -> "ARTICLE"
+            else -> "ARTICLE"
         }
     }
 
@@ -676,7 +697,8 @@ object OfflineSampleData {
             impactFactor = 36.4,
             publishedDateIso = today.minusDays(1).toString(),
             categoryIds = listOf("amr", "bacterial", "epidemiology"),
-            isOpenAccess = false
+            isOpenAccess = false,
+            publicationType = "OBS STUDY"
         ),
         Article(
             id = "sample-nejm-2",
@@ -689,7 +711,8 @@ object OfflineSampleData {
             impactFactor = 96.2,
             publishedDateIso = today.minusDays(2).toString(),
             categoryIds = listOf("vaccines", "virology", "diagnostics"),
-            isOpenAccess = false
+            isOpenAccess = false,
+            publicationType = "RCT"
         ),
         Article(
             id = "sample-eid-3",
@@ -702,7 +725,8 @@ object OfflineSampleData {
             impactFactor = 7.2,
             publishedDateIso = today.minusDays(3).toString(),
             categoryIds = listOf("mycology", "amr", "epidemiology"),
-            isOpenAccess = true
+            isOpenAccess = true,
+            publicationType = "ARTICLE"
         ),
         Article(
             id = "sample-cid-4",
@@ -715,7 +739,8 @@ object OfflineSampleData {
             impactFactor = 8.2,
             publishedDateIso = today.minusDays(5).toString(),
             categoryIds = listOf("tb", "amr", "diagnostics"),
-            isOpenAccess = false
+            isOpenAccess = false,
+            publicationType = "OBS STUDY"
         ),
         Article(
             id = "sample-lancet-5",
@@ -728,7 +753,8 @@ object OfflineSampleData {
             impactFactor = 98.4,
             publishedDateIso = today.minusDays(6).toString(),
             categoryIds = listOf("hiv_sti", "diagnostics"),
-            isOpenAccess = false
+            isOpenAccess = false,
+            publicationType = "TRIAL"
         ),
         Article(
             id = "sample-nat-micro-6",
@@ -741,7 +767,8 @@ object OfflineSampleData {
             impactFactor = 20.5,
             publishedDateIso = today.minusDays(8).toString(),
             categoryIds = listOf("amr", "bacterial", "diagnostics"),
-            isOpenAccess = false
+            isOpenAccess = false,
+            publicationType = "ARTICLE"
         )
     )
 }
