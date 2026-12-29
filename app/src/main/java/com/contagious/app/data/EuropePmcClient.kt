@@ -451,6 +451,7 @@ class EuropePmcClient(
             categoryIds = categories,
             doi = item.doi,
             pmid = item.pmid,
+            pmcid = item.pmcid?.trim()?.takeIf { it.isNotEmpty() },
             isOpenAccess = isOa,
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
             firstAuthorCountryCode = firstAuthorCountryCode,
