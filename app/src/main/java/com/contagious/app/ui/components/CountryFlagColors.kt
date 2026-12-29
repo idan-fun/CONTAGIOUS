@@ -93,7 +93,8 @@ object CountryFlagColors {
         "RU" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF0039A6), Color(0xFFD52B1E))),
         "SK" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF0B4EA2), Color(0xFFEE1C25))),
         "SI" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF005DA4), Color(0xFFED1C24))),
-
+        "HR" to FlagPalette(listOf(Color(0xFFFF0000), Color(0xFFFFFFFF), Color(0xFF171796))),
+        
         // Asia-Pacific
         "CN" to FlagPalette(listOf(Color(0xFFDE2910), Color(0xFFFFDE00), Color(0xFFDE2910))),
         "JP" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFBC002D), Color(0xFFFFFFFF))),
@@ -186,7 +187,8 @@ object CountryFlagColors {
         Regex("\\b(ecuador|quito|guayaquil|galapagos|galápagos)\\b") to "EC",
         Regex("\\b(slovakia|slovak republic|bratislava|kosice|košice)\\b") to "SK",
         Regex("\\b(slovenia|ljubljana|maribor)\\b") to "SI",
-        Regex(",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
+                Regex("\\b(croatia|hrvatska|zagreb|split|rijeka|dubrovnik)\\b") to "HR",
+                Regex(",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
         Regex("\\b(california|massachusetts|new york|texas|maryland|pennsylvania|washington|north carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|new jersey|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|cdc|nih)\\b") to "US"
     )
 
@@ -197,7 +199,7 @@ object CountryFlagColors {
         ".ie" to "IE", ".pt" to "PT", ".gr" to "GR", ".ca" to "CA", ".au" to "AU",
         ".nz" to "NZ", ".cn" to "CN", ".jp" to "JP", ".kr" to "KR", ".sg" to "SG",
         ".in" to "IN", ".br" to "BR", ".mx" to "MX", ".ar" to "AR", ".za" to "ZA",
-        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI"
+        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR"
     )
 
     fun paletteFor(countryCode: String?): FlagPalette? {
