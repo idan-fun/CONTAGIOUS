@@ -98,14 +98,19 @@ private fun ContagiousApp(
         }
     }
 
-    fun sharePlainText(subject: String, text: String) {
+    fun sharePlainText(
+        subject: String,
+        text: String,
+        chooserTitle: String = "Share article",
+        fallbackMessage: String = "Copied article link to clipboard"
+    ) {
         val shared = runCatching {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            val chooser = Intent.createChooser(sendIntent, "Share saved articles").apply {
+            val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
@@ -114,9 +119,18 @@ private fun ContagiousApp(
         if (!shared) {
             copyToClipboard(subject, text)
             scope.launch {
-                snackbarHostState.showSnackbar("Copied saved articles to clipboard")
+                snackbarHostState.showSnackbar(fallbackMessage)
             }
         }
+    }
+
+    fun shareArticle(article: com.contagious.app.model.Article) {
+        sharePlainText(
+            subject = article.title,
+            text = FeedEngine.buildArticleShareText(article),
+            chooserTitle = "Share article",
+            fallbackMessage = "Copied article link to clipboard"
+        )
     }
 
     val navColors = NavigationBarItemDefaults.colors(
@@ -198,14 +212,10 @@ private fun ContagiousApp(
                 onOpenAuthorProfile = { article ->
                     openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
                 },
-                onOpenLastAuthorProfile = { article ->
-                    FeedEngine.resolveLastAuthorProfileUrl(article)?.let { url ->
-                        openExternalLink(url, article.lastAuthor ?: article.firstAuthor)
-                    }
-                },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
                 },
+                onShareArticle = ::shareArticle,
                 onSaveArticle = { article ->
                     viewModel.saveArticle(article)
                     scope.launch {
@@ -249,14 +259,10 @@ private fun ContagiousApp(
                 onOpenAuthorProfile = { article ->
                     openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
                 },
-                onOpenLastAuthorProfile = { article ->
-                    FeedEngine.resolveLastAuthorProfileUrl(article)?.let { url ->
-                        openExternalLink(url, article.lastAuthor ?: article.firstAuthor)
-                    }
-                },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
                 },
+                onShareArticle = ::shareArticle,
                 onReturnToFeed = { article ->
                     viewModel.returnSavedArticleToFeed(article)
                     scope.launch {
@@ -285,7 +291,12 @@ private fun ContagiousApp(
                 },
                 onShareSavedArticles = { articles ->
                     val shareText = FeedEngine.buildSavedArticlesShareText(articles)
-                    sharePlainText("CONTAGIOUS — Saved Articles", shareText)
+                    sharePlainText(
+                        subject = "CONTAGIOUS — Saved Articles",
+                        text = shareText,
+                        chooserTitle = "Share saved articles",
+                        fallbackMessage = "Copied saved articles to clipboard"
+                    )
                 },
                 onClearAllSaved = {
                     viewModel.clearAllSavedArticles()

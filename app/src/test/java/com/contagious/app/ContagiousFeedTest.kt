@@ -919,84 +919,27 @@ class ContagiousFeedTest {
     }
 
     @Test
-    fun `parses senior author metadata from Europe PMC and omits it for single-author papers`() {
-        val mockJson = """
-            {
-              "hitCount": 2,
-              "resultList": {
-                "result": [
-                  {
-                    "id": "m1",
-                    "pmid": "5001",
-                    "doi": "10.1093/cid/senior1",
-                    "title": "Carbapenemase Surveillance Across Europe.",
-                    "abstractText": "Prospective cohort study.",
-                    "firstPublicationDate": "2026-12-27",
-                    "journalInfo": { "journal": { "title": "Clinical Infectious Diseases", "issn": "1058-4838" } },
-                    "authorList": {
-                      "author": [
-                        {
-                          "fullName": "Elena Rossi",
-                          "authorId": { "type": "ORCID", "value": "0000-0001-1111-2222" },
-                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "University of Milan, Italy" }] }
-                        },
-                        {
-                          "fullName": "Middle Author"
-                        },
-                        {
-                          "fullName": "Marcus Weber",
-                          "authorId": { "type": "ORCID", "value": "0000-0002-3333-4444" },
-                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "Charite Berlin, Germany" }] }
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "id": "m2",
-                    "pmid": "5002",
-                    "doi": "10.1093/cid/solo1",
-                    "title": "Solo Perspective on Antimicrobial Stewardship.",
-                    "abstractText": "Invited perspective.",
-                    "firstPublicationDate": "2026-12-27",
-                    "journalInfo": { "journal": { "title": "Clinical Infectious Diseases", "issn": "1058-4838" } },
-                    "authorList": {
-                      "author": [
-                        {
-                          "fullName": "Solo Researcher",
-                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "Tel Aviv University, Israel" }] }
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }
-            }
-        """.trimIndent()
-
-        val parsed = EuropePmcClient().parseResponseJson(mockJson)
-        assertEquals(2, parsed.size)
-
-        val multi = parsed[0]
-        assertEquals("Elena Rossi", multi.firstAuthor)
-        assertEquals("IT", multi.firstAuthorCountryCode)
-        assertEquals("Marcus Weber", multi.lastAuthor)
-        assertEquals("DE", multi.lastAuthorCountryCode)
-        assertEquals("https://orcid.org/0000-0002-3333-4444", multi.lastAuthorProfileUrl)
+    fun `builds single article share text with title and url`() {
+        val shareText = FeedEngine.buildArticleShareText(sampleArticles[0])
         assertEquals(
-            "https://orcid.org/0000-0002-3333-4444",
-            FeedEngine.resolveLastAuthorProfileUrl(multi)
+            "Carbapenem-Resistant Klebsiella Surveillance\nhttps://doi.org/10.1016/test1",
+            shareText
         )
 
-        val solo = parsed[1]
-        assertEquals("Solo Researcher", solo.firstAuthor)
-        assertNull(solo.lastAuthor)
-        assertNull(solo.lastAuthorCountryCode)
-        assertNull(solo.lastAuthorProfileUrl)
-        assertNull(FeedEngine.resolveLastAuthorProfileUrl(solo))
+        val trimmedShareText = FeedEngine.buildArticleShareText(
+            sampleArticles[0].copy(
+                title = "  Antimicrobial Stewardship  ",
+                fullTextUrl = "  https://pubmed.ncbi.nlm.nih.gov/12345/  "
+            )
+        )
+        assertEquals(
+            "Antimicrobial Stewardship\nhttps://pubmed.ncbi.nlm.nih.gov/12345/",
+            trimmedShareText
+        )
     }
 
     @Test
-    fun `enriches TLDR and senior author metrics via Semantic Scholar batch API and matches them in search`() = runTest {
+    fun `enriches TLDR via Semantic Scholar batch API and matches it in search`() = runTest {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -1008,9 +951,7 @@ class ContagiousFeedTest {
                           {
                             "tldr": { "text": "Combination therapy cut 28-day ICU mortality by 32% in carbapenem-resistant sepsis." },
                             "authors": [
-                              { "authorId": "111", "name": "Elena Rossi", "hIndex": 18 },
-                              { "authorId": "222", "name": "Middle Researcher", "hIndex": 12 },
-                              { "authorId": "9988", "name": "Marcus Weber", "hIndex": 74 }
+                              { "authorId": "111", "name": "Elena Rossi", "hIndex": 18 }
                             ]
                           }
                         ]
@@ -1037,9 +978,6 @@ class ContagiousFeedTest {
                     doi = "10.1016/tldr-test",
                     firstAuthor = "Elena Rossi",
                     firstAuthorHIndex = null,
-                    lastAuthor = "Marcus Weber",
-                    lastAuthorHIndex = null,
-                    lastAuthorProfileUrl = null,
                     tldr = null
                 )
             )
@@ -1053,20 +991,8 @@ class ContagiousFeedTest {
                 item.tldr
             )
             assertEquals(18, item.firstAuthorHIndex)
-            assertEquals("Marcus Weber", item.lastAuthor)
-            assertEquals(74, item.lastAuthorHIndex)
-            assertEquals("https://www.semanticscholar.org/author/9988", item.lastAuthorProfileUrl)
 
-            // Search matches senior author and TL;DR
-            assertEquals(
-                1,
-                FeedEngine.processFeed(
-                    articles = enriched,
-                    config = FeedConfig(maxDaysToKeep = 30),
-                    searchQuery = "Marcus Weber",
-                    today = today
-                ).size
-            )
+            // Search matches TL;DR
             assertEquals(
                 1,
                 FeedEngine.processFeed(

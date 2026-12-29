@@ -509,14 +509,6 @@ class EuropePmcClient(
             author = item.authorList?.author?.firstOrNull(),
             fallbackAffiliation = item.affiliation
         )
-        val lastAuthorDto = item.authorList?.author?.takeIf { it.size >= 2 }?.lastOrNull()
-        val lastAuthor = extractLastAuthor(item, firstAuthor)
-        val lastAuthorOrcidUrl = if (lastAuthor != null) extractAuthorOrcidUrl(lastAuthorDto) else null
-        val lastAuthorCountryCode = if (lastAuthor != null) {
-            extractAuthorCountryCode(author = lastAuthorDto, fallbackAffiliation = null)
-        } else {
-            null
-        }
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
         val publicationType = extractEvidencePublicationType(item, cleanTitle)
         val rawAbstract = cleanMarkup(item.abstractText)
@@ -554,9 +546,6 @@ class EuropePmcClient(
             isOpenAccess = isOa,
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
             firstAuthorCountryCode = firstAuthorCountryCode,
-            lastAuthor = lastAuthor,
-            lastAuthorProfileUrl = lastAuthorOrcidUrl,
-            lastAuthorCountryCode = lastAuthorCountryCode,
             citedByCount = citedByCount,
             publicationType = publicationType,
             keywords = keywords
@@ -671,17 +660,6 @@ class EuropePmcClient(
         extractAuthorName(item.authorList?.author?.firstOrNull())?.let { return it }
         val fromString = item.authorString?.split(",")?.firstOrNull()?.trim()?.trimEnd('.')
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
-    }
-
-    private fun extractLastAuthor(item: EpmcArticleDto, firstAuthor: String): String? {
-        val authors = item.authorList?.author.orEmpty()
-        val candidate = if (authors.size >= 2) {
-            extractAuthorName(authors.last())
-        } else {
-            val parts = item.authorString?.split(",")?.map { it.trim().trimEnd('.') }?.filter { it.isNotEmpty() }.orEmpty()
-            if (parts.size >= 2) parts.last() else null
-        }
-        return candidate?.takeIf { !it.equals(firstAuthor.trim(), ignoreCase = true) }
     }
 
     private fun extractAuthorCountryCode(author: EpmcAuthorDto?, fallbackAffiliation: String?): String? {

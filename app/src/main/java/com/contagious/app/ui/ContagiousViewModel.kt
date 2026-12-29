@@ -198,10 +198,6 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
-                lastAuthor = incoming.lastAuthor ?: existing.lastAuthor,
-                lastAuthorHIndex = incoming.lastAuthorHIndex ?: existing.lastAuthorHIndex,
-                lastAuthorProfileUrl = incoming.lastAuthorProfileUrl ?: existing.lastAuthorProfileUrl,
-                lastAuthorCountryCode = incoming.lastAuthorCountryCode ?: existing.lastAuthorCountryCode,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
                 publicationType = mergedPublicationType,
                 keywords = incoming.keywords.ifEmpty { existing.keywords },
@@ -226,9 +222,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         val hasLookupId = !article.doi.isNullOrBlank() || !article.pmid.isNullOrBlank()
         if (!hasLookupId) return false
         val needsFirst = article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank()
-        val needsLast = !article.lastAuthor.isNullOrBlank() &&
-            (article.lastAuthorHIndex == null || article.lastAuthorProfileUrl.isNullOrBlank())
-        return needsFirst || needsLast || article.tldr.isNullOrBlank()
+        return needsFirst || article.tldr.isNullOrBlank()
     }
 
     private fun prioritizedMissingForEnrichment(
