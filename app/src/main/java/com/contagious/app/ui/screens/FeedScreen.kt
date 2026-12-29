@@ -2,6 +2,7 @@ package com.contagious.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -238,14 +239,18 @@ fun FeedScreen(
     val context = LocalContext.current
     val viewedArticleCountry by remember(uiState.visibleArticles, uiState.previouslyShownDividerIndex, listState) {
         derivedStateOf {
-            val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
-            val dividerIdx = uiState.previouslyShownDividerIndex
-            val articleIndex = when {
-                dividerIdx == null -> rawArticleIndex
-                rawArticleIndex < dividerIdx -> rawArticleIndex
-                else -> (rawArticleIndex - 1).coerceAtLeast(0)
-            }
-            uiState.visibleArticles.getOrNull(articleIndex)?.firstAuthorCountryCode
+            val layoutInfo = listState.layoutInfo
+            val mostVisibleIndex = resolveMostVisibleArticleIndex(
+                visibleItemMetrics = layoutInfo.visibleItemsInfo.map { item ->
+                    Triple(item.index, item.offset, item.size)
+                },
+                viewportStart = layoutInfo.viewportStartOffset,
+                viewportEnd = layoutInfo.viewportEndOffset,
+                headerItemCount = headerItemCount,
+                dividerIndex = uiState.previouslyShownDividerIndex,
+                articleCount = uiState.visibleArticles.size
+            )
+            mostVisibleIndex?.let { uiState.visibleArticles.getOrNull(it)?.firstAuthorCountryCode }
         }
     }
     var hasUserScrolled by remember { mutableStateOf(false) }
@@ -295,19 +300,25 @@ fun FeedScreen(
             .fillMaxSize()
             .background(ContagiousColors.Canvas)
     ) {
-        // Persistent Branded Top Banner (stays visible while scrolling so dynamic country art remains unobstructed)
-        Surface(
-            color = ContagiousColors.Surface,
-            tonalElevation = 2.dp,
-            modifier = Modifier.fillMaxWidth()
+        // Persistent Framed Top Banner (aligned with article cards so dynamic country art integrates cleanly)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ContagiousColors.Canvas)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
         ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(92.dp)
-                        .clickable(enabled = isScrolledFromTop) { scrollToTop() }
-                ) {
+            Surface(
+                color = ContagiousColors.Surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+                shadowElevation = if (isScrolledFromTop) 6.dp else 2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(enabled = isScrolledFromTop) { scrollToTop() }
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                     Crossfade(
                         targetState = countryBannerBitmap,
                         animationSpec = tween(durationMillis = 350),
@@ -329,16 +340,17 @@ fun FeedScreen(
                             )
                         }
                     }
-                }
 
-                if (uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
-                        color = ContagiousColors.Emerald,
-                        trackColor = ContagiousColors.SurfaceElevated
-                    )
+                    if (uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(2.5.dp),
+                            color = ContagiousColors.Emerald,
+                            trackColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.7f)
+                        )
+                    }
                 }
             }
         }
@@ -397,7 +409,7 @@ fun FeedScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 84.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 84.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             // Scrolling controls header: SortBar + [Filter Pill | Search | Refresh] + Expandable Search
@@ -820,6 +832,31 @@ fun FeedScreen(
                             }
                         }
 
+                        // Soft top fade scrim while scrolling so cards dissolve cleanly beneath the framed banner
+                        val topScrimAlpha by animateFloatAsState(
+                            targetValue = if (isScrolledFromTop) 1f else 0f,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "TopListFadeScrim"
+                        )
+                        if (topScrimAlpha > 0.01f) {
+                            val canvasColor = ContagiousColors.Canvas
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(26.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to canvasColor.copy(alpha = topScrimAlpha),
+                                                0.55f to canvasColor.copy(alpha = 0.72f * topScrimAlpha),
+                                                1.0f to Color.Transparent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+
                         if (newAboveCount > 0) {
                             val pillText = if (newAboveCount == 1) {
                                 "↑ 1 new article"
@@ -973,4 +1010,43 @@ private fun PreviouslyShownDivider(
                 )
         )
     }
+}
+
+/**
+ * Picks the index in `visibleArticles` corresponding to the article card currently occupying
+ * the largest vertical span inside `[viewportStart, viewportEnd]`, ignoring non-article header
+ * items and the optional "Previously shown" divider.
+ */
+internal fun resolveMostVisibleArticleIndex(
+    visibleItemMetrics: List<Triple<Int, Int, Int>>,
+    viewportStart: Int,
+    viewportEnd: Int,
+    headerItemCount: Int,
+    dividerIndex: Int?,
+    articleCount: Int
+): Int? {
+    if (articleCount <= 0 || visibleItemMetrics.isEmpty()) return null
+    var bestArticleIndex: Int? = null
+    var bestVisibleHeight = -1
+
+    for ((listIndex, offset, size) in visibleItemMetrics) {
+        val rawIndex = listIndex - headerItemCount
+        if (rawIndex < 0) continue
+        if (dividerIndex != null && rawIndex == dividerIndex) continue
+        val articleIndex = if (dividerIndex != null && rawIndex > dividerIndex) {
+            rawIndex - 1
+        } else {
+            rawIndex
+        }
+        if (articleIndex !in 0 until articleCount) continue
+
+        val visibleTop = maxOf(offset, viewportStart)
+        val visibleBottom = minOf(offset + size, viewportEnd)
+        val visibleHeight = (visibleBottom - visibleTop).coerceAtLeast(0)
+        if (visibleHeight > bestVisibleHeight) {
+            bestVisibleHeight = visibleHeight
+            bestArticleIndex = articleIndex
+        }
+    }
+    return bestArticleIndex
 }
