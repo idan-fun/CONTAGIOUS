@@ -44,6 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -52,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +62,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.contagious.app.R
 import com.contagious.app.data.CountryBannerLoader
 import com.contagious.app.model.Article
@@ -90,16 +95,20 @@ fun FeedScreen(
     onRemoveArticle: (Article) -> Unit,
     onBuyMeATea: () -> Unit,
     onRestoreRemoved: () -> Unit,
+    onAppResumed: (Boolean) -> Unit = {},
+    onPeriodicCheckTick: (Boolean) -> Unit = {},
+    onClearNewArticleIndicators: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val isScrolledFromTop by remember {
+    val isAtTop by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         }
     }
+    val isScrolledFromTop = !isAtTop
 
     fun scrollToTop() {
         coroutineScope.launch {
@@ -108,6 +117,70 @@ fun FeedScreen(
                 listState.scrollToItem(8)
             }
             listState.animateScrollToItem(0)
+        }
+    }
+
+    val currentIsAtTop by rememberUpdatedState(isAtTop)
+    val currentOnAppResumed by rememberUpdatedState(onAppResumed)
+    val currentOnPeriodicCheckTick by rememberUpdatedState(onPeriodicCheckTick)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                currentOnAppResumed(currentIsAtTop)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60L * 60L * 1000L)
+            currentOnPeriodicCheckTick(currentIsAtTop)
+        }
+    }
+
+    LaunchedEffect(uiState.pendingScrollToTopToken) {
+        if (uiState.pendingScrollToTopToken > 0) {
+            scrollToTop()
+        }
+    }
+
+    LaunchedEffect(isAtTop, uiState.newArticleIds) {
+        if (isAtTop && uiState.newArticleIds.isNotEmpty()) {
+            onClearNewArticleIndicators()
+        }
+    }
+
+    val newAboveCount by remember(
+        uiState.visibleArticles,
+        uiState.newArticleIds,
+        uiState.previouslyShownDividerIndex,
+        config.sortOption,
+        uiState.searchQuery
+    ) {
+        derivedStateOf {
+            if (config.sortOption != SortOption.PUBLISH_DATE_DESC ||
+                uiState.searchQuery.isNotBlank() ||
+                uiState.newArticleIds.isEmpty()
+            ) {
+                0
+            } else {
+                val rawIndex = listState.firstVisibleItemIndex
+                val dividerIdx = uiState.previouslyShownDividerIndex
+                val topArticleIndex = when {
+                    dividerIdx == null -> rawIndex
+                    rawIndex < dividerIdx -> rawIndex
+                    else -> (rawIndex - 1).coerceAtLeast(0)
+                }.coerceAtMost(uiState.visibleArticles.size)
+                uiState.visibleArticles
+                    .take(topArticleIndex)
+                    .count { it.id in uiState.newArticleIds }
+            }
         }
     }
 
@@ -538,38 +611,17 @@ fun FeedScreen(
                     emptyList()
                 }
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(
-                        items = newArticles,
-                        key = { _, article -> article.id }
-                    ) { index, article ->
-                        ArticleCard(
-                            article = article,
-                            onOpenFullText = onOpenFullText,
-                            onRemove = onRemoveArticle,
-                            onOpenAuthorProfile = onOpenAuthorProfile,
-                            onScrollToTop = ::scrollToTop,
-                            onSave = onSaveArticle,
-                            fontScale = config.fontScale,
-                            canScrollToTop = index > 0 || isScrolledFromTop,
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-
-                    if (dividerIndex != null) {
-                        item(key = "previously_shown_divider") {
-                            PreviouslyShownDivider(modifier = Modifier.animateItem())
-                        }
-
-                        items(
-                            items = previouslyShownArticles,
-                            key = { article -> article.id }
-                        ) { article ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        itemsIndexed(
+                            items = newArticles,
+                            key = { _, article -> article.id }
+                        ) { index, article ->
                             ArticleCard(
                                 article = article,
                                 onOpenFullText = onOpenFullText,
@@ -578,8 +630,62 @@ fun FeedScreen(
                                 onScrollToTop = ::scrollToTop,
                                 onSave = onSaveArticle,
                                 fontScale = config.fontScale,
-                                canScrollToTop = true,
+                                canScrollToTop = index > 0 || isScrolledFromTop,
+                                hasNewArticlesAbove = newAboveCount > 0,
                                 modifier = Modifier.animateItem()
+                            )
+                        }
+
+                        if (dividerIndex != null) {
+                            item(key = "previously_shown_divider") {
+                                PreviouslyShownDivider(modifier = Modifier.animateItem())
+                            }
+
+                            items(
+                                items = previouslyShownArticles,
+                                key = { article -> article.id }
+                            ) { article ->
+                                ArticleCard(
+                                    article = article,
+                                    onOpenFullText = onOpenFullText,
+                                    onRemove = onRemoveArticle,
+                                    onOpenAuthorProfile = onOpenAuthorProfile,
+                                    onScrollToTop = ::scrollToTop,
+                                    onSave = onSaveArticle,
+                                    fontScale = config.fontScale,
+                                    canScrollToTop = true,
+                                    hasNewArticlesAbove = newAboveCount > 0,
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
+                        }
+                    }
+
+                    if (newAboveCount > 0) {
+                        val pillText = if (newAboveCount == 1) {
+                            "↑ 1 new article"
+                        } else {
+                            "↑ $newAboveCount new articles"
+                        }
+                        Surface(
+                            color = ContagiousColors.Emerald,
+                            shape = CircleShape,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 10.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    scrollToTop()
+                                    onClearNewArticleIndicators()
+                                }
+                        ) {
+                            Text(
+                                text = pillText,
+                                color = Color(0xFF04261B),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
                     }
