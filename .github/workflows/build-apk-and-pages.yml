@@ -126,12 +126,21 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            gradle testDebugUnitTest assembleRelease
+            gradle testDebugUnitTest assembleRelease bundleRelease
             cp app/build/outputs/apk/release/app-release.apk docs/downloads/contagious.apk
           else
             gradle testDebugUnitTest assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk docs/downloads/contagious.apk
           fi
+
+      - name: Upload Play Store AAB artifact
+        if: steps.keystore.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: contagious-play-store-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: ignore
 
       - name: Update docs/index.html and README.md
         run: |
