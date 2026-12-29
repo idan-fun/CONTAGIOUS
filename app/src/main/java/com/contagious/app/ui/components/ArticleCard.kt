@@ -213,7 +213,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // First Author (linked to public researcher profile) + h-index + tappable Citations badge
+            // First Author (linked to public researcher profile) + tappable Citations badge
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -222,7 +222,6 @@ fun ArticleCard(
                     label = "First author: ",
                     authorName = article.firstAuthor,
                     countryCode = article.firstAuthorCountryCode,
-                    hIndex = article.firstAuthorHIndex,
                     fontScale = fontScale,
                     onClick = onOpenAuthorProfile?.let { cb -> { cb(article) } }
                 )
@@ -538,7 +537,6 @@ private fun AuthorBadgeGroup(
     label: String,
     authorName: String,
     countryCode: String?,
-    hIndex: Int?,
     fontScale: Float,
     onClick: (() -> Unit)?
 ) {
@@ -613,22 +611,6 @@ private fun AuthorBadgeGroup(
                     modifier = Modifier.size(12.dp)
                 )
             }
-        }
-    }
-
-    hIndex?.takeIf { it > 0 }?.let { idx ->
-        Surface(
-            color = Color(0xFF0A3A2B),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.45f))
-        ) {
-            Text(
-                text = "h-index $idx",
-                color = ContagiousColors.Emerald,
-                fontSize = (11.5f * fontScale).sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
         }
     }
 }
