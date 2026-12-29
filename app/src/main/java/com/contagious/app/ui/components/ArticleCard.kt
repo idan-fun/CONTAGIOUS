@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FormatQuote
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerticalAlignTop
@@ -49,11 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -569,30 +564,10 @@ private fun AuthorBadgeGroup(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         ) {
-            val flagBrush = remember(countryCode) {
-                CountryFlagColors.paletteFor(countryCode)?.toBrush()
-            }
-            if (flagBrush != null) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = countryCode,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(brush = flagBrush, blendMode = BlendMode.SrcIn)
-                        }
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = ContagiousColors.Sky,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
+            FlagPersonIcon(
+                countryCode = countryCode,
+                size = 18.dp
+            )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = label,

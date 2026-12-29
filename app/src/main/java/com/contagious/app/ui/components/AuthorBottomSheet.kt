@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,11 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,9 +60,6 @@ fun AuthorBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val flagBrush = remember(profile.countryCode) {
-        CountryFlagColors.paletteFor(profile.countryCode)?.toBrush()
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -93,27 +85,10 @@ fun AuthorBottomSheet(
                     modifier = Modifier.size(40.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        if (flagBrush != null) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = profile.countryCode,
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(brush = flagBrush, blendMode = BlendMode.SrcIn)
-                                    }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = ContagiousColors.Sky,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                        FlagPersonIcon(
+                            countryCode = profile.countryCode,
+                            size = 26.dp
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.width(10.dp))
