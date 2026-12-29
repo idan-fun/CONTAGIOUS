@@ -8,8 +8,10 @@ import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -914,5 +916,242 @@ class ContagiousFeedTest {
         """.trimIndent()
         val pmBatch = AuthorMetricsClient.parsePubMedXml(pubMedXml)
         assertEquals(listOf("Tuberculosis", "HIV"), pmBatch.keywordsByPmid["43226670"])
+    }
+
+    @Test
+    fun `parses senior author metadata from Europe PMC and omits it for single-author papers`() {
+        val mockJson = """
+            {
+              "hitCount": 2,
+              "resultList": {
+                "result": [
+                  {
+                    "id": "m1",
+                    "pmid": "5001",
+                    "doi": "10.1093/cid/senior1",
+                    "title": "Carbapenemase Surveillance Across Europe.",
+                    "abstractText": "Prospective cohort study.",
+                    "firstPublicationDate": "2026-12-27",
+                    "journalInfo": { "journal": { "title": "Clinical Infectious Diseases", "issn": "1058-4838" } },
+                    "authorList": {
+                      "author": [
+                        {
+                          "fullName": "Elena Rossi",
+                          "authorId": { "type": "ORCID", "value": "0000-0001-1111-2222" },
+                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "University of Milan, Italy" }] }
+                        },
+                        {
+                          "fullName": "Middle Author"
+                        },
+                        {
+                          "fullName": "Marcus Weber",
+                          "authorId": { "type": "ORCID", "value": "0000-0002-3333-4444" },
+                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "Charite Berlin, Germany" }] }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "m2",
+                    "pmid": "5002",
+                    "doi": "10.1093/cid/solo1",
+                    "title": "Solo Perspective on Antimicrobial Stewardship.",
+                    "abstractText": "Invited perspective.",
+                    "firstPublicationDate": "2026-12-27",
+                    "journalInfo": { "journal": { "title": "Clinical Infectious Diseases", "issn": "1058-4838" } },
+                    "authorList": {
+                      "author": [
+                        {
+                          "fullName": "Solo Researcher",
+                          "authorAffiliationDetailsList": { "authorAffiliation": [{ "affiliation": "Tel Aviv University, Israel" }] }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = EuropePmcClient().parseResponseJson(mockJson)
+        assertEquals(2, parsed.size)
+
+        val multi = parsed[0]
+        assertEquals("Elena Rossi", multi.firstAuthor)
+        assertEquals("IT", multi.firstAuthorCountryCode)
+        assertEquals("Marcus Weber", multi.lastAuthor)
+        assertEquals("DE", multi.lastAuthorCountryCode)
+        assertEquals("https://orcid.org/0000-0002-3333-4444", multi.lastAuthorProfileUrl)
+        assertEquals(
+            "https://orcid.org/0000-0002-3333-4444",
+            FeedEngine.resolveLastAuthorProfileUrl(multi)
+        )
+
+        val solo = parsed[1]
+        assertEquals("Solo Researcher", solo.firstAuthor)
+        assertNull(solo.lastAuthor)
+        assertNull(solo.lastAuthorCountryCode)
+        assertNull(solo.lastAuthorProfileUrl)
+        assertNull(FeedEngine.resolveLastAuthorProfileUrl(solo))
+    }
+
+    @Test
+    fun `enriches TLDR and senior author metrics via Semantic Scholar batch API and matches them in search`() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/paper/batch") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        [
+                          {
+                            "tldr": { "text": "Combination therapy cut 28-day ICU mortality by 32% in carbapenem-resistant sepsis." },
+                            "authors": [
+                              { "authorId": "111", "name": "Elena Rossi", "hIndex": 18 },
+                              { "authorId": "222", "name": "Middle Researcher", "hIndex": 12 },
+                              { "authorId": "9988", "name": "Marcus Weber", "hIndex": 74 }
+                            ]
+                          }
+                        ]
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+
+        try {
+            val client = AuthorMetricsClient(
+                batchUrl = server.url("/paper/batch").toString(),
+                openAlexWorksUrl = server.url("/openalex/works").toString(),
+                pubMedEfetchUrl = server.url("/pubmed/efetch").toString(),
+                crossrefWorksUrl = server.url("/crossref/works").toString(),
+                epmcFullTextBaseUrl = server.url("/epmc").toString(),
+                journalRssFeeds = emptyMap()
+            )
+            val input = listOf(
+                sampleArticles[0].copy(
+                    id = "s2_tldr",
+                    doi = "10.1016/tldr-test",
+                    firstAuthor = "Elena Rossi",
+                    firstAuthorHIndex = null,
+                    lastAuthor = "Marcus Weber",
+                    lastAuthorHIndex = null,
+                    lastAuthorProfileUrl = null,
+                    tldr = null
+                )
+            )
+            val enriched = client.enrichFirstAuthors(input)
+            assertEquals(1, enriched.size)
+            val item = enriched.first()
+            // Full abstract is preserved while TL;DR is populated separately
+            assertEquals(sampleArticles[0].description, item.description)
+            assertEquals(
+                "Combination therapy cut 28-day ICU mortality by 32% in carbapenem-resistant sepsis.",
+                item.tldr
+            )
+            assertEquals(18, item.firstAuthorHIndex)
+            assertEquals("Marcus Weber", item.lastAuthor)
+            assertEquals(74, item.lastAuthorHIndex)
+            assertEquals("https://www.semanticscholar.org/author/9988", item.lastAuthorProfileUrl)
+
+            // Search matches senior author and TL;DR
+            assertEquals(
+                1,
+                FeedEngine.processFeed(
+                    articles = enriched,
+                    config = FeedConfig(maxDaysToKeep = 30),
+                    searchQuery = "Marcus Weber",
+                    today = today
+                ).size
+            )
+            assertEquals(
+                1,
+                FeedEngine.processFeed(
+                    articles = enriched,
+                    config = FeedConfig(maxDaysToKeep = 30),
+                    searchQuery = "ICU mortality by 32%",
+                    today = today
+                ).size
+            )
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `fetches and sorts citing articles from Europe PMC citations endpoint`() = runTest {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return if (path.startsWith("/europepmc/webservices/rest/MED/43242110/citations")) {
+                    MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "hitCount": 4,
+                          "citationList": {
+                            "citation": [
+                              {
+                                "id": "PPR9001",
+                                "source": "PPR",
+                                "title": "Preprint Follow-up on Pediatric Antivirals.",
+                                "authorString": "Kim J, Park S.",
+                                "journalAbbreviation": "medRxiv",
+                                "pubYear": "2025",
+                                "citedByCount": 1
+                              },
+                              {
+                                "id": "44100222",
+                                "source": "MED",
+                                "title": "Multicenter Validation of Baloxavir in Children.",
+                                "authorString": "Patel R, Chen L.",
+                                "journalAbbreviation": "Clin Infect Dis",
+                                "pubYear": 2026,
+                                "citedByCount": 7
+                              }
+                            ]
+                          }
+                        }
+                        """.trimIndent()
+                    )
+                } else {
+                    MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+
+        try {
+            val client = EuropePmcClient(
+                baseUrl = server.url("/europepmc/webservices/rest/search").toString()
+            )
+            val result = client.fetchCitations(
+                sampleArticles[0].copy(pmid = "43242110", pmcid = null, citedByCount = 4)
+            )
+            assertNull(result.errorMessage)
+            assertEquals(4, result.totalCount)
+            assertEquals(2, result.citations.size)
+            // Newest citing article sorted first
+            assertEquals("Multicenter Validation of Baloxavir in Children", result.citations[0].title)
+            assertEquals("2026", result.citations[0].pubYear)
+            assertEquals(7, result.citations[0].citedByCount)
+            assertEquals("https://pubmed.ncbi.nlm.nih.gov/44100222/", result.citations[0].url)
+
+            assertEquals("Preprint Follow-up on Pediatric Antivirals", result.citations[1].title)
+            assertEquals("2025", result.citations[1].pubYear)
+            assertEquals("https://europepmc.org/article/PPR/PPR9001", result.citations[1].url)
+
+            // Missing both PMID and PMCID returns helpful message without crashing
+            val missingIdResult = client.fetchCitations(
+                sampleArticles[0].copy(pmid = null, pmcid = null, citedByCount = 2)
+            )
+            assertTrue(missingIdResult.citations.isEmpty())
+            assertNotNull(missingIdResult.errorMessage)
+        } finally {
+            server.shutdown()
+        }
     }
 }

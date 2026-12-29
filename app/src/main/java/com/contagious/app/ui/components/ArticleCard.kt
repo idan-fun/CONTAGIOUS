@@ -78,6 +78,8 @@ fun ArticleCard(
     onSave: ((Article) -> Unit)? = null,
     onReturnToFeed: ((Article) -> Unit)? = null,
     onOpenAuthorProfile: ((Article) -> Unit)? = null,
+    onOpenLastAuthorProfile: ((Article) -> Unit)? = null,
+    onOpenCitations: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
     hasNewArticlesAbove: Boolean = false,
@@ -210,130 +212,94 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // First Author (linked to public researcher profile) + optional h-index badge
+            // First & Senior Authors (linked to public researcher profiles) + h-index + tappable Citations badge
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Surface(
-                    color = ContagiousColors.SurfaceElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (onOpenAuthorProfile != null) {
-                            ContagiousColors.Sky.copy(alpha = 0.4f)
-                        } else {
-                            ContagiousColors.SurfaceBorder
-                        }
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = onOpenAuthorProfile != null) {
-                            onOpenAuthorProfile?.invoke(article)
-                        }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        val flagBrush = remember(article.firstAuthorCountryCode) {
-                            CountryFlagColors.paletteFor(article.firstAuthorCountryCode)?.toBrush()
-                        }
-                        if (flagBrush != null) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = article.firstAuthorCountryCode,
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawRect(brush = flagBrush, blendMode = BlendMode.SrcIn)
-                                    }
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = ContagiousColors.Sky,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "First author: ",
-                            color = ContagiousColors.TextMuted,
-                            fontSize = (12f * fontScale).sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = article.firstAuthor,
-                            color = if (onOpenAuthorProfile != null) ContagiousColors.Sky else ContagiousColors.TextSecondary,
-                            fontSize = (12f * fontScale).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textDecoration = if (onOpenAuthorProfile != null) TextDecoration.Underline else TextDecoration.None,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (onOpenAuthorProfile != null) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = "Open researcher profile",
-                                tint = ContagiousColors.Sky,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                    }
-                }
+                AuthorBadgeGroup(
+                    label = "First author: ",
+                    authorName = article.firstAuthor,
+                    countryCode = article.firstAuthorCountryCode,
+                    hIndex = article.firstAuthorHIndex,
+                    fontScale = fontScale,
+                    onClick = onOpenAuthorProfile?.let { cb -> { cb(article) } }
+                )
 
-                article.firstAuthorHIndex?.takeIf { it > 0 }?.let { hIndex ->
-                    Surface(
-                        color = Color(0xFF0A3A2B),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = "h-index $hIndex",
-                            color = ContagiousColors.Emerald,
-                            fontSize = (11.5f * fontScale).sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+                val seniorName = article.lastAuthor?.trim()?.takeIf { it.isNotEmpty() }
+                if (seniorName != null) {
+                    AuthorBadgeGroup(
+                        label = "Senior author: ",
+                        authorName = seniorName,
+                        countryCode = article.lastAuthorCountryCode,
+                        hIndex = article.lastAuthorHIndex,
+                        fontScale = fontScale,
+                        onClick = onOpenLastAuthorProfile?.let { cb -> { cb(article) } }
+                    )
                 }
 
                 if (article.citedByCount > 0) {
                     Surface(
                         color = ContagiousColors.TeaGoldSurface,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.45f))
+                        border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = onOpenCitations != null) {
+                                onOpenCitations?.invoke(article)
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FormatQuote,
-                                contentDescription = "Citations",
+                                contentDescription = "View citing articles",
                                 tint = ContagiousColors.TeaGold,
                                 modifier = Modifier.size(13.dp)
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = formatCompactCount(article.citedByCount),
+                                text = "Cited by ${formatCompactCount(article.citedByCount)}",
                                 color = ContagiousColors.TeaGold,
                                 fontSize = (11.5f * fontScale).sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                textDecoration = if (onOpenCitations != null) TextDecoration.Underline else TextDecoration.None
                             )
                         }
                     }
                 }
             }
 
-            // Description / Abstract with bold section titles (or author keywords fallback)
+            // Optional 1-line Semantic Scholar TL;DR callout (shown when distinct from Summary: fallback)
+            val tldrText = article.tldr?.trim()?.takeIf { it.isNotEmpty() }
             val hasRealAbstract = article.description.isNotBlank() && !article.description.trimStart().startsWith("Recently published in ")
+            val isTldrDuplicatedInDescription = hasRealAbstract && article.description.trimStart().startsWith("Summary:")
+            if (tldrText != null && !isTldrDuplicatedInDescription) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = Color(0xFF0A2620),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = buildAnnotatedString {
+                            pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = ContagiousColors.Emerald))
+                            append("TL;DR: ")
+                            pop()
+                            append(tldrText)
+                        },
+                        color = ContagiousColors.TextPrimary,
+                        fontSize = (12.8f * fontScale).sp,
+                        lineHeight = (18.5f * fontScale).sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // Description / Abstract with bold section titles (or author keywords fallback)
             val displayDescription = when {
                 hasRealAbstract -> article.description
                 article.keywords.isNotEmpty() -> "Keywords: ${article.keywords.joinToString(" · ")}"
@@ -555,6 +521,106 @@ fun ArticleCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AuthorBadgeGroup(
+    label: String,
+    authorName: String,
+    countryCode: String?,
+    hIndex: Int?,
+    fontScale: Float,
+    onClick: (() -> Unit)?
+) {
+    Surface(
+        color = ContagiousColors.SurfaceElevated,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(
+            1.dp,
+            if (onClick != null) {
+                ContagiousColors.Sky.copy(alpha = 0.4f)
+            } else {
+                ContagiousColors.SurfaceBorder
+            }
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = onClick != null) {
+                onClick?.invoke()
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            val flagBrush = remember(countryCode) {
+                CountryFlagColors.paletteFor(countryCode)?.toBrush()
+            }
+            if (flagBrush != null) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = countryCode,
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(brush = flagBrush, blendMode = BlendMode.SrcIn)
+                        }
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = null,
+                    tint = ContagiousColors.Sky,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                color = ContagiousColors.TextMuted,
+                fontSize = (12f * fontScale).sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = authorName,
+                color = if (onClick != null) ContagiousColors.Sky else ContagiousColors.TextSecondary,
+                fontSize = (12f * fontScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                textDecoration = if (onClick != null) TextDecoration.Underline else TextDecoration.None,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (onClick != null) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open researcher profile",
+                    tint = ContagiousColors.Sky,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
+    }
+
+    hIndex?.takeIf { it > 0 }?.let { idx ->
+        Surface(
+            color = Color(0xFF0A3A2B),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.45f))
+        ) {
+            Text(
+                text = "h-index $idx",
+                color = ContagiousColors.Emerald,
+                fontSize = (11.5f * fontScale).sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
     }
 }
