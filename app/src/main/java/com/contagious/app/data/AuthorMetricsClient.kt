@@ -150,6 +150,10 @@ class AuthorMetricsClient(
             "<RefSource>(.*?)</RefSource>",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
         )
+        private val PUBMED_KEYWORD_REGEX = Regex(
+            "<Keyword\\b[^>]*>(.*?)</Keyword>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
 
         private val JATS_ABSTRACT_REGEX = Regex(
             "<abstract([^>]*)>(.*?)</abstract>",
@@ -298,17 +302,19 @@ class AuthorMetricsClient(
         internal data class PubMedParsedBatch(
             val abstractsByPmid: Map<String, String>,
             val commentOnByPmid: Map<String, PubMedCommentOnRef>,
-            val titlesByPmid: Map<String, String>
+            val titlesByPmid: Map<String, String>,
+            val keywordsByPmid: Map<String, List<String>> = emptyMap()
         )
 
         internal fun parsePubMedAbstractsXml(xml: String): Map<String, String> =
             parsePubMedXml(xml).abstractsByPmid
 
         internal fun parsePubMedXml(xml: String): PubMedParsedBatch {
-            if (xml.isBlank()) return PubMedParsedBatch(emptyMap(), emptyMap(), emptyMap())
+            if (xml.isBlank()) return PubMedParsedBatch(emptyMap(), emptyMap(), emptyMap(), emptyMap())
             val abstracts = mutableMapOf<String, String>()
             val commentOn = mutableMapOf<String, PubMedCommentOnRef>()
             val titles = mutableMapOf<String, String>()
+            val keywords = mutableMapOf<String, List<String>>()
 
             PUBMED_ARTICLE_REGEX.findAll(xml).forEach { articleMatch ->
                 val block = articleMatch.groupValues[1]
@@ -345,8 +351,20 @@ class AuthorMetricsClient(
                         commentOn[pmid] = PubMedCommentOnRef(parentPmid = parentPmid, refSource = refSource)
                     }
                 }
+
+                val seenKw = LinkedHashSet<String>()
+                val parsedKws = mutableListOf<String>()
+                PUBMED_KEYWORD_REGEX.findAll(block).forEach { kwMatch ->
+                    val kw = cleanAbstract(kwMatch.groupValues[1]).replace('\n', ' ').trim().trimEnd('.', ';', ',')
+                    if (kw.length >= 2 && seenKw.add(kw.lowercase())) {
+                        parsedKws.add(kw)
+                    }
+                }
+                if (parsedKws.isNotEmpty()) {
+                    keywords[pmid] = parsedKws
+                }
             }
-            return PubMedParsedBatch(abstracts, commentOn, titles)
+            return PubMedParsedBatch(abstracts, commentOn, titles, keywords)
         }
 
         internal data class RssEntry(
@@ -628,18 +646,29 @@ class AuthorMetricsClient(
                 )
             }
 
-            // Merge PubMed Wave 1 results (formal abstracts + CommentOn links)
+            // Merge PubMed Wave 1 results (formal abstracts, CommentOn links, and author keywords)
             val pubMedAbstracts = mutableMapOf<String, String>()
             val pubMedComments = mutableMapOf<String, PubMedCommentOnRef>()
+            val pubMedKeywords = mutableMapOf<String, List<String>>()
             pubMedBatches.filterNotNull().forEach { batch ->
                 pubMedAbstracts.putAll(batch.abstractsByPmid)
                 pubMedComments.putAll(batch.commentOnByPmid)
+                pubMedKeywords.putAll(batch.keywordsByPmid)
             }
             missingForPubMed.forEach { (idx, pmid) ->
                 pubMedComments[pmid]?.let { commentOnByIndex[idx] = it }
+                val existing = updated[idx]
+                var next = existing
                 val found = pubMedAbstracts[pmid]
-                if (!found.isNullOrBlank() && !isFullAbstract(updated[idx].description)) {
-                    updated[idx] = updated[idx].copy(description = found)
+                if (!found.isNullOrBlank() && !isFullAbstract(next.description)) {
+                    next = next.copy(description = found)
+                }
+                val foundKeywords = pubMedKeywords[pmid]
+                if (!foundKeywords.isNullOrEmpty() && next.keywords.isEmpty()) {
+                    next = next.copy(keywords = foundKeywords)
+                }
+                if (next != existing) {
+                    updated[idx] = next
                     wave1Changed = true
                 }
             }

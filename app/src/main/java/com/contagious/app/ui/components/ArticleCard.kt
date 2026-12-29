@@ -332,12 +332,17 @@ fun ArticleCard(
                 }
             }
 
-            // Description / Abstract with bold section titles
+            // Description / Abstract with bold section titles (or author keywords fallback)
             val hasRealAbstract = article.description.isNotBlank() && !article.description.trimStart().startsWith("Recently published in ")
-            if (hasRealAbstract) {
+            val displayDescription = when {
+                hasRealAbstract -> article.description
+                article.keywords.isNotEmpty() -> "Keywords: ${article.keywords.joinToString(" · ")}"
+                else -> ""
+            }
+            if (displayDescription.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                val formattedDescription: AnnotatedString = remember(article.description) {
-                    buildFormattedAbstract(article.description)
+                val formattedDescription: AnnotatedString = remember(displayDescription) {
+                    buildFormattedAbstract(displayDescription)
                 }
                 Text(
                     text = formattedDescription,
@@ -348,7 +353,7 @@ fun ArticleCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { expanded = !expanded }
                 )
-                if (article.description.length > 210) {
+                if (displayDescription.length > 210) {
                     Text(
                         text = if (expanded) "Show less" else "Read full summary",
                         color = ContagiousColors.Emerald,

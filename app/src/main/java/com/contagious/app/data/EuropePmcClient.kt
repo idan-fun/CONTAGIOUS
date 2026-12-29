@@ -427,7 +427,9 @@ class EuropePmcClient(
 
         val fullTextUrl = resolveFullTextUrl(item) ?: return null
         val pubDate = normalizeDate(item.firstPublicationDate, item.pubYear)
-        val categories = ContagiousCatalog.classifyCategories(cleanTitle, rawAbstract)
+        val keywords = extractKeywords(item)
+        val categoryContext = rawAbstract.ifBlank { keywords.joinToString(" ") }
+        val categories = ContagiousCatalog.classifyCategories(cleanTitle, categoryContext)
         val stableId = item.doi?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }
             ?: item.pmid?.takeIf { it.isNotEmpty() }
             ?: item.id?.takeIf { it.isNotEmpty() }
@@ -455,8 +457,24 @@ class EuropePmcClient(
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
             firstAuthorCountryCode = firstAuthorCountryCode,
             citedByCount = citedByCount,
-            publicationType = publicationType
+            publicationType = publicationType,
+            keywords = keywords
         )
+    }
+
+    private fun extractKeywords(item: EpmcArticleDto): List<String> {
+        val raw = item.keywordList?.keyword.orEmpty()
+        if (raw.isEmpty()) return emptyList()
+        val seen = LinkedHashSet<String>()
+        val result = mutableListOf<String>()
+        for (kw in raw) {
+            val cleaned = cleanMarkup(kw).replace('\n', ' ').trim().trimEnd('.', ';', ',')
+            if (cleaned.length < 2) continue
+            if (seen.add(cleaned.lowercase())) {
+                result.add(cleaned)
+            }
+        }
+        return result
     }
 
     private fun isNonSubstantiveCorrection(item: EpmcArticleDto, cleanTitle: String): Boolean {
@@ -657,12 +675,18 @@ private data class EpmcArticleDto(
     val journalInfo: EpmcJournalInfo? = null,
     val fullTextUrlList: EpmcFullTextUrlList? = null,
     val citedByCount: Int? = null,
-    val pubTypeList: EpmcPubTypeList? = null
+    val pubTypeList: EpmcPubTypeList? = null,
+    val keywordList: EpmcKeywordList? = null
 )
 
 @Serializable
 private data class EpmcPubTypeList(
     val pubType: List<String> = emptyList()
+)
+
+@Serializable
+private data class EpmcKeywordList(
+    val keyword: List<String> = emptyList()
 )
 
 @Serializable
