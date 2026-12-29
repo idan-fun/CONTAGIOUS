@@ -2,6 +2,11 @@ package com.contagious.app.data
 
 import com.contagious.app.model.Article
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -16,9 +21,11 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Enriches articles with first-author public researcher profile URLs and h-index
- * via Semantic Scholar, and recovers missing abstracts using a multi-source waterfall:
- * Semantic Scholar -> Batched Crossref (Polite Pool) -> PubMed E-utilities ->
- * Europe PMC fullTextXML (abstract or opening excerpt) -> OpenAlex -> Semantic Scholar TLDR.
+ * via Semantic Scholar, and recovers missing abstracts using a fast two-wave concurrent waterfall:
+ * Wave 1 (parallel, immediate UI update): PubMed E-utilities -> Batched Crossref (Polite Pool) ->
+ * Official Journal RSS/Atom feeds -> Europe PMC fullTextXML (abstract or opening excerpt).
+ * Wave 2 (parallel): Semantic Scholar (h-index, profile URL, abstract, TLDR) -> OpenAlex ->
+ * PubMed CommentOn parent-article context.
  */
 class AuthorMetricsClient(
     private val batchUrl: String = "https://api.semanticscholar.org/graph/v1/paper/batch",
@@ -29,7 +36,8 @@ class AuthorMetricsClient(
     private val openAlexWorksUrl: String = "https://api.openalex.org/works",
     private val pubMedEfetchUrl: String = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
     private val crossrefWorksUrl: String = "https://api.crossref.org/works",
-    private val epmcFullTextBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+    private val epmcFullTextBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest",
+    private val journalRssFeeds: Map<String, List<String>> = DEFAULT_JOURNAL_RSS_FEEDS
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -40,12 +48,59 @@ class AuthorMetricsClient(
         private const val CROSSREF_BATCH_SIZE = 25
         private const val PUBMED_BATCH_SIZE = 50
         private const val OPENALEX_BATCH_SIZE = 40
-        private const val EPMC_FULLTEXT_MAX_LOOKUPS = 15
+        private const val EPMC_FULLTEXT_MAX_LOOKUPS = 40
+        private const val EPMC_FULLTEXT_CONCURRENCY = 5
+        private const val RSS_FETCH_CONCURRENCY = 6
         private const val EXCERPT_TARGET_CHARS = 350
         private const val EXCERPT_MAX_CHARS = 650
         private const val POLITE_POOL_MAILTO = "contagious.app@users.noreply.github.com"
         private const val USER_AGENT =
             "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed; mailto:$POLITE_POOL_MAILTO)"
+
+        internal val DEFAULT_JOURNAL_RSS_FEEDS: Map<String, List<String>> = mapOf(
+            "lancet" to listOf(
+                "https://www.thelancet.com/rssfeed/lancet_online.xml",
+                "https://www.thelancet.com/rssfeed/lancet_current.xml"
+            ),
+            "lancet_id" to listOf(
+                "https://www.thelancet.com/rssfeed/laninf_online.xml",
+                "https://www.thelancet.com/rssfeed/laninf_current.xml"
+            ),
+            "lancet_microbe" to listOf(
+                "https://www.thelancet.com/rssfeed/lanmic_online.xml",
+                "https://www.thelancet.com/rssfeed/lanmic_current.xml"
+            ),
+            "cell_host_microbe" to listOf(
+                "https://www.cell.com/cell-host-microbe/inpress.rss",
+                "https://www.cell.com/cell-host-microbe/current.rss"
+            ),
+            "cmi" to listOf(
+                "https://www.clinicalmicrobiologyandinfection.com/inpress.rss",
+                "https://www.clinicalmicrobiologyandinfection.com/current.rss"
+            ),
+            "ijid" to listOf(
+                "https://www.ijidonline.com/inpress.rss",
+                "https://www.ijidonline.com/current.rss"
+            ),
+            "jama" to listOf(
+                "https://jamanetwork.com/rss/site_3/onlineFirst_67.xml",
+                "https://jamanetwork.com/rss/site_3/67.xml"
+            ),
+            "cid" to listOf(
+                "https://academic.oup.com/rss/site_5269/advanceAccess_3135.xml",
+                "https://academic.oup.com/rss/site_5269/3135.xml"
+            ),
+            "jid" to listOf(
+                "https://academic.oup.com/rss/site_5309/advanceAccess_3175.xml",
+                "https://academic.oup.com/rss/site_5309/3175.xml"
+            ),
+            "plos_pathogens" to listOf(
+                "https://journals.plos.org/plospathogens/feed/atom"
+            ),
+            "plos_ntd" to listOf(
+                "https://journals.plos.org/plosntds/feed/atom"
+            )
+        )
 
         private val BLOCK_TAG_REGEX = Regex(
             "</?(?:jats:)?(?:p|title|sec|br\\s*/?|div|h[1-6]|li)\\b[^>]*>",
@@ -60,6 +115,8 @@ class AuthorMetricsClient(
         private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([.,;:!?\\)\\]])")
         private val SPACE_AFTER_OPEN_BRACKET_REGEX = Regex("([(\\[])\\s+")
         private val LEADING_ABSTRACT_TITLE_REGEX = Regex("^abstract\\s*:?\\s*\\n+", RegexOption.IGNORE_CASE)
+        private val NUMERIC_DEC_ENTITY_REGEX = Regex("&#(\\d{1,7});")
+        private val NUMERIC_HEX_ENTITY_REGEX = Regex("&#x([0-9a-fA-F]{1,6});")
 
         private val PUBMED_ARTICLE_REGEX = Regex(
             "<PubmedArticle>(.*?)</PubmedArticle>",
@@ -69,8 +126,28 @@ class AuthorMetricsClient(
             "<PMID[^>]*>(\\d+)</PMID>",
             RegexOption.IGNORE_CASE
         )
+        private val PUBMED_ARTICLE_TITLE_REGEX = Regex(
+            "<ArticleTitle[^>]*>(.*?)</ArticleTitle>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val PUBMED_ABSTRACT_BLOCK_REGEX = Regex(
+            "<Abstract\\b[^>]*>(.*?)</Abstract>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val PUBMED_OTHER_ABSTRACT_BLOCK_REGEX = Regex(
+            "<OtherAbstract\\b[^>]*>(.*?)</OtherAbstract>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
         private val PUBMED_ABSTRACT_TEXT_REGEX = Regex(
             "<AbstractText(?:\\s+[^>]*Label=\"([^\"]+)\"[^>]*)?[^>]*>(.*?)</AbstractText>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val PUBMED_COMMENT_ON_REGEX = Regex(
+            "<CommentsCorrections\\s+[^>]*RefType=\"CommentOn\"[^>]*>(.*?)</CommentsCorrections>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val PUBMED_REF_SOURCE_REGEX = Regex(
+            "<RefSource>(.*?)</RefSource>",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
         )
 
@@ -104,24 +181,76 @@ class AuthorMetricsClient(
         )
         private val EMPTY_CITATION_BRACKETS_REGEX = Regex("\\[\\s*[,;\\-–—\\s]*\\]|\\(\\s*[,;\\-–—\\s]*\\)")
 
+        private val FEED_ITEM_REGEX = Regex(
+            "<(item|entry)\\b[^>]*>(.*?)</\\1>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_TITLE_REGEX = Regex(
+            "<title\\b[^>]*>(.*?)</title>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_DC_TITLE_REGEX = Regex(
+            "<dc:title\\b[^>]*>(.*?)</dc:title>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_DESCRIPTION_REGEX = Regex(
+            "<(?:description|content|summary)\\b[^>]*>(.*?)</(?:description|content|summary)>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_PRISM_DOI_REGEX = Regex(
+            "<(?:prism:doi|dc:identifier|id)\\b[^>]*>(.*?)</(?:prism:doi|dc:identifier|id)>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_SECTION_REGEX = Regex(
+            "<prism:section\\b[^>]*>(.*?)</prism:section>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        private val FEED_TITLE_BRACKET_PREFIX_REGEX = Regex("^\\[([^\\]]{2,40})]\\s*")
+        private val CDATA_REGEX = Regex("<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
+        private val DOI_IN_TEXT_REGEX = Regex("(10\\.\\d{4,9}/[^\\s<\"&?']+)")
+        private val PLOS_BYLINE_REGEX = Regex("^<p>\\s*by\\s+.*?</p>\\s*", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        private val NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
+        private val ALPHA_ONLY_TOKEN_REGEX = Regex("^[a-zA-Z]+$")
+        private val OUP_ABSTRACT_BOX_REGEX = Regex(
+            "<div\\s+class=\"boxTitle\"[^>]*>\\s*Abstract\\s*</div>",
+            RegexOption.IGNORE_CASE
+        )
+        private val OUP_SUBHEADING_BOX_REGEX = Regex(
+            "<div\\s+class=\"boxTitle\"[^>]*>(.*?)</div>",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+
         fun isPlaceholderDescription(text: String): Boolean =
             text.trim().isEmpty() || text.trim().startsWith("Recently published in ")
 
         fun isFallbackSummary(text: String): Boolean {
             val trimmed = text.trimStart()
-            return trimmed.startsWith("Summary:") || trimmed.startsWith("Excerpt:")
+            return trimmed.startsWith("Summary:") ||
+                trimmed.startsWith("Excerpt:") ||
+                trimmed.startsWith("Comment on:")
         }
 
         fun isFullAbstract(text: String): Boolean =
             !isPlaceholderDescription(text) && !isFallbackSummary(text)
 
-        internal fun cleanAbstract(raw: String?): String {
-            if (raw.isNullOrBlank()) return ""
-            return raw
-                .replace(BLOCK_TAG_REGEX, "\n")
-                .replace(INLINE_TAG_REGEX, "")
-                .replace(HTML_TAG_REGEX, " ")
-                .replace("&amp;", "&")
+        private fun decodeHtmlEntities(text: String): String {
+            val decDecoded = NUMERIC_DEC_ENTITY_REGEX.replace(text) { m ->
+                val code = m.groupValues[1].toIntOrNull()
+                if (code != null && code in 32..0x10FFFF) {
+                    runCatching { String(Character.toChars(code)) }.getOrDefault(m.value)
+                } else {
+                    m.value
+                }
+            }
+            val hexDecoded = NUMERIC_HEX_ENTITY_REGEX.replace(decDecoded) { m ->
+                val code = m.groupValues[1].toIntOrNull(16)
+                if (code != null && code in 32..0x10FFFF) {
+                    runCatching { String(Character.toChars(code)) }.getOrDefault(m.value)
+                } else {
+                    m.value
+                }
+            }
+            return hexDecoded
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
                 .replace("&quot;", "\"")
@@ -129,6 +258,17 @@ class AuthorMetricsClient(
                 .replace("&apos;", "'")
                 .replace("&nbsp;", " ")
                 .replace("\u2005", " ")
+                .replace("&amp;", "&")
+        }
+
+        internal fun cleanAbstract(raw: String?): String {
+            if (raw.isNullOrBlank()) return ""
+            return decodeHtmlEntities(
+                raw
+                    .replace(BLOCK_TAG_REGEX, "\n")
+                    .replace(INLINE_TAG_REGEX, "")
+                    .replace(HTML_TAG_REGEX, " ")
+            )
                 .lines()
                 .map {
                     it.replace(MULTI_SPACE_REGEX, " ")
@@ -150,24 +290,192 @@ class AuthorMetricsClient(
                     .joinToString(" ") { it.second }
             )
 
-        internal fun parsePubMedAbstractsXml(xml: String): Map<String, String> {
-            if (xml.isBlank()) return emptyMap()
-            val result = mutableMapOf<String, String>()
+        internal data class PubMedCommentOnRef(
+            val parentPmid: String?,
+            val refSource: String?
+        )
+
+        internal data class PubMedParsedBatch(
+            val abstractsByPmid: Map<String, String>,
+            val commentOnByPmid: Map<String, PubMedCommentOnRef>,
+            val titlesByPmid: Map<String, String>
+        )
+
+        internal fun parsePubMedAbstractsXml(xml: String): Map<String, String> =
+            parsePubMedXml(xml).abstractsByPmid
+
+        internal fun parsePubMedXml(xml: String): PubMedParsedBatch {
+            if (xml.isBlank()) return PubMedParsedBatch(emptyMap(), emptyMap(), emptyMap())
+            val abstracts = mutableMapOf<String, String>()
+            val commentOn = mutableMapOf<String, PubMedCommentOnRef>()
+            val titles = mutableMapOf<String, String>()
+
             PUBMED_ARTICLE_REGEX.findAll(xml).forEach { articleMatch ->
                 val block = articleMatch.groupValues[1]
                 val pmid = PUBMED_PMID_REGEX.find(block)?.groupValues?.get(1)?.trim()
                     ?.takeIf { it.isNotEmpty() } ?: return@forEach
-                val parts = PUBMED_ABSTRACT_TEXT_REGEX.findAll(block).mapNotNull { match ->
+
+                PUBMED_ARTICLE_TITLE_REGEX.find(block)?.groupValues?.get(1)
+                    ?.let { cleanAbstract(it).replace('\n', ' ').trim().trimEnd('.') }
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { titles[pmid] = it }
+
+                val primarySource = PUBMED_ABSTRACT_BLOCK_REGEX.find(block)?.groupValues?.get(1)
+                    ?: PUBMED_OTHER_ABSTRACT_BLOCK_REGEX.find(block)?.groupValues?.get(1)
+                    ?: block
+
+                val parts = PUBMED_ABSTRACT_TEXT_REGEX.findAll(primarySource).mapNotNull { match ->
                     val label = match.groupValues[1].trim()
                     val body = cleanAbstract(match.groupValues[2])
                     if (body.isBlank()) null
                     else if (label.isNotBlank()) "$label: $body" else body
                 }.toList()
                 if (parts.isNotEmpty()) {
-                    result[pmid] = parts.joinToString("\n")
+                    abstracts[pmid] = parts.joinToString("\n")
+                }
+
+                val commentMatch = PUBMED_COMMENT_ON_REGEX.find(block)
+                if (commentMatch != null) {
+                    val cBlock = commentMatch.groupValues[1]
+                    val parentPmid = PUBMED_PMID_REGEX.find(cBlock)?.groupValues?.get(1)?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                    val refSource = PUBMED_REF_SOURCE_REGEX.find(cBlock)?.groupValues?.get(1)
+                        ?.let { cleanAbstract(it) }?.takeIf { it.isNotBlank() }
+                    if (parentPmid != null || refSource != null) {
+                        commentOn[pmid] = PubMedCommentOnRef(parentPmid = parentPmid, refSource = refSource)
+                    }
                 }
             }
-            return result
+            return PubMedParsedBatch(abstracts, commentOn, titles)
+        }
+
+        internal data class RssEntry(
+            val doi: String?,
+            val normalizedTitle: String,
+            val description: String,
+            val isFullAbstract: Boolean,
+            val inferredPubType: String?
+        )
+
+        internal fun normalizeTitleKey(title: String): String {
+            val cleaned = cleanAbstract(title)
+                .replace(FEED_TITLE_BRACKET_PREFIX_REGEX, "")
+                .lowercase()
+            return NON_ALNUM_REGEX.replace(cleaned, " ").trim()
+        }
+
+        private fun unwrapCdata(raw: String): String =
+            CDATA_REGEX.replace(raw) { it.groupValues[1] }.trim()
+
+        private fun mapRssSectionToPubType(sectionRaw: String?): String? {
+            val s = sectionRaw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            return when {
+                s.contains("editorial") || s == "comment" || s.contains("commentary") ||
+                    s.contains("viewpoint") || s.contains("personal view") -> "EDITORIAL"
+                s.contains("correspondence") || s == "letter" || s == "letters" ||
+                    s.contains("reply") -> "LETTER"
+                s.contains("news") || s.contains("world report") || s.contains("media watch") -> "NEWS"
+                s.contains("clinical picture") || s.contains("grand round") ||
+                    s.contains("case report") -> "CASE"
+                s.contains("review") || s == "seminar" || s == "series" -> "REVIEW"
+                else -> null
+            }
+        }
+
+        private fun isValidRssProse(text: String): Boolean {
+            if (text.length < 50) return false
+            val lower = text.lowercase()
+            if (lower.startsWith("(see the ") ||
+                lower.startsWith("new england journal of medicine") ||
+                lower.startsWith("listen to the jama") ||
+                lower.contains("10.13039/")
+            ) {
+                return false
+            }
+            val words = text.split(MULTI_SPACE_REGEX).filter { it.isNotEmpty() }
+            if (words.size < 8) return false
+            val avgWordLen = words.sumOf { it.length }.toDouble() / words.size
+            if (avgWordLen > 12.0) return false
+            // Reject OUP concatenated keyword strings like "pediatric influenzabaloxavir marboxiloseltamivir"
+            if (words.any { ALPHA_ONLY_TOKEN_REGEX.matches(it) && it.length > 30 }) return false
+            val hasSentencePunct = text.contains('.') || text.contains('?') || text.contains('!')
+            return hasSentencePunct || text.length >= 120
+        }
+
+        internal fun parseJournalFeedXml(xml: String): List<RssEntry> {
+            if (xml.isBlank()) return emptyList()
+            val results = mutableListOf<RssEntry>()
+            FEED_ITEM_REGEX.findAll(xml).forEach { match ->
+                val isAtomEntry = match.groupValues[1].equals("entry", ignoreCase = true)
+                val block = match.groupValues[2]
+
+                val rawTitle = FEED_TITLE_REGEX.find(block)?.groupValues?.get(1)?.let { unwrapCdata(it) }.orEmpty()
+                val dcTitle = FEED_DC_TITLE_REGEX.find(block)?.groupValues?.get(1)?.let { unwrapCdata(it) }.orEmpty()
+                val titleForMatch = dcTitle.ifBlank { rawTitle }
+                val normalizedTitle = normalizeTitleKey(titleForMatch)
+
+                val bracketSection = FEED_TITLE_BRACKET_PREFIX_REGEX.find(decodeHtmlEntities(rawTitle))
+                    ?.groupValues?.get(1)
+                val prismSection = FEED_SECTION_REGEX.find(block)?.groupValues?.get(1)?.let { unwrapCdata(it) }
+                val inferredPubType = mapRssSectionToPubType(prismSection) ?: mapRssSectionToPubType(bracketSection)
+
+                val doi = FEED_PRISM_DOI_REGEX.findAll(block).firstNotNullOfOrNull { m ->
+                    val candidate = unwrapCdata(m.groupValues[1])
+                        .removePrefix("doi:")
+                        .removePrefix("DOI:")
+                        .removePrefix("https://doi.org/")
+                        .removePrefix("http://doi.org/")
+                        .trim()
+                    DOI_IN_TEXT_REGEX.find(candidate)?.groupValues?.get(1)?.lowercase()?.trimEnd('.', ')', ';')
+                } ?: DOI_IN_TEXT_REGEX.find(block)?.groupValues?.get(1)?.lowercase()?.trimEnd('.', ')', ';')
+
+                val rawDesc = FEED_DESCRIPTION_REGEX.find(block)?.groupValues?.get(1)
+                    ?.let { unwrapCdata(it) }
+                    ?.takeIf { it.isNotBlank() } ?: return@forEach
+
+                // OUP and PLOS HTML-encode tags inside <description>/<content>; decode first so tags are stripped cleanly
+                var decoded = decodeHtmlEntities(rawDesc)
+                val hasOupAbstractBox = OUP_ABSTRACT_BOX_REGEX.containsMatchIn(decoded)
+                if (hasOupAbstractBox) {
+                    decoded = OUP_ABSTRACT_BOX_REGEX.replace(decoded, "")
+                    decoded = OUP_SUBHEADING_BOX_REGEX.replace(decoded) { m ->
+                        val heading = cleanAbstract(m.groupValues[1]).trimEnd(':')
+                        if (heading.isNotBlank()) "\n$heading: " else "\n"
+                    }
+                }
+                if (isAtomEntry) {
+                    decoded = PLOS_BYLINE_REGEX.replace(decoded, "")
+                }
+
+                val cleaned = cleanAbstract(decoded)
+                if (!isValidRssProse(cleaned)) return@forEach
+
+                val isFull = hasOupAbstractBox || isAtomEntry
+                val finalText = if (isFull) {
+                    cleaned
+                } else {
+                    val trimmed = if (cleaned.length > EXCERPT_MAX_CHARS) {
+                        val cut = cleaned.lastIndexOf(' ', EXCERPT_MAX_CHARS).takeIf { it > 200 } ?: EXCERPT_MAX_CHARS
+                        cleaned.substring(0, cut).trimEnd('.', ',', ';', ':') + "…"
+                    } else {
+                        cleaned
+                    }
+                    "Excerpt: $trimmed"
+                }
+
+                if (doi != null || normalizedTitle.length >= 12) {
+                    results.add(
+                        RssEntry(
+                            doi = doi,
+                            normalizedTitle = normalizedTitle,
+                            description = finalText,
+                            isFullAbstract = isFull,
+                            inferredPubType = inferredPubType
+                        )
+                    )
+                }
+            }
+            return results
         }
 
         /**
@@ -243,15 +551,178 @@ class AuthorMetricsClient(
         }
     }
 
-    suspend fun enrichFirstAuthors(articles: List<Article>): List<Article> = withContext(Dispatchers.IO) {
+    suspend fun enrichFirstAuthors(
+        articles: List<Article>,
+        onProgress: (suspend (List<Article>) -> Unit)? = null
+    ): List<Article> = withContext(Dispatchers.IO) {
         if (articles.isEmpty()) return@withContext articles
 
         val updated = articles.toMutableList()
-        val tldrByIndex = mutableMapOf<Int, String>()
+        var wave1Changed = false
 
-        // 1. Semantic Scholar batch lookup (h-index, profile URL, abstract, and fallback TLDR)
+        // --- WAVE 1 (Fast, reliable, unthrottled sources in parallel) ---
+        val missingIndices = updated.indices.filter { isPlaceholderDescription(updated[it].description) }
+
+        val commentOnByIndex = mutableMapOf<Int, PubMedCommentOnRef>()
+        if (missingIndices.isNotEmpty()) {
+            val missingForPubMed = missingIndices.mapNotNull { idx ->
+                updated[idx].pmid?.trim()?.takeIf { it.isNotEmpty() }?.let { idx to it }
+            }
+            val missingForCrossref = missingIndices.mapNotNull { idx ->
+                updated[idx].doi?.trim()?.takeIf { it.isNotEmpty() }?.let { idx to it }
+            }
+            val missingForEpmcFullText = missingIndices.mapNotNull { idx ->
+                updated[idx].pmcid?.trim()?.takeIf { it.isNotEmpty() }?.let { idx to it }
+            }.take(EPMC_FULLTEXT_MAX_LOOKUPS)
+            val journalsNeedingRss = missingIndices.map { updated[it].journalId }.distinct()
+                .filter { !journalRssFeeds[it].isNullOrEmpty() }
+
+            val (pubMedBatches, crossrefMap, fullTextMap, rssByJournal) = coroutineScope {
+                val pubMedDeferred = async {
+                    missingForPubMed.chunked(PUBMED_BATCH_SIZE).map { chunk ->
+                        runCatching { fetchPubMedBatch(chunk.map { it.second }) }.getOrNull()
+                    }
+                }
+                val crossrefDeferred = async {
+                    buildMap<String, String> {
+                        missingForCrossref.chunked(CROSSREF_BATCH_SIZE).forEach { chunk ->
+                            runCatching { fetchCrossrefAbstractsBatch(chunk.map { it.second }) }
+                                .getOrNull()
+                                ?.let { putAll(it) }
+                        }
+                    }
+                }
+                val fullTextDeferred = async {
+                    val sem = Semaphore(EPMC_FULLTEXT_CONCURRENCY)
+                    missingForEpmcFullText.map { (idx, pmcid) ->
+                        async {
+                            sem.withPermit {
+                                idx to runCatching { fetchEuropePmcFullTextAbstractOrExcerpt(pmcid) }.getOrNull()
+                            }
+                        }
+                    }.awaitAll().mapNotNull { (idx, text) ->
+                        text?.takeIf { it.isNotBlank() }?.let { idx to it }
+                    }.toMap()
+                }
+                val rssDeferred = async {
+                    val sem = Semaphore(RSS_FETCH_CONCURRENCY)
+                    journalsNeedingRss.map { journalId ->
+                        async {
+                            val feedUrls = journalRssFeeds[journalId].orEmpty()
+                            val entries = feedUrls.map { url ->
+                                async {
+                                    sem.withPermit {
+                                        runCatching { fetchJournalRssEntries(url) }.getOrDefault(emptyList())
+                                    }
+                                }
+                            }.awaitAll().flatten()
+                            journalId to entries
+                        }
+                    }.awaitAll().toMap()
+                }
+                Quadruple(
+                    pubMedDeferred.await(),
+                    crossrefDeferred.await(),
+                    fullTextDeferred.await(),
+                    rssDeferred.await()
+                )
+            }
+
+            // Merge PubMed Wave 1 results (formal abstracts + CommentOn links)
+            val pubMedAbstracts = mutableMapOf<String, String>()
+            val pubMedComments = mutableMapOf<String, PubMedCommentOnRef>()
+            pubMedBatches.filterNotNull().forEach { batch ->
+                pubMedAbstracts.putAll(batch.abstractsByPmid)
+                pubMedComments.putAll(batch.commentOnByPmid)
+            }
+            missingForPubMed.forEach { (idx, pmid) ->
+                pubMedComments[pmid]?.let { commentOnByIndex[idx] = it }
+                val found = pubMedAbstracts[pmid]
+                if (!found.isNullOrBlank() && !isFullAbstract(updated[idx].description)) {
+                    updated[idx] = updated[idx].copy(description = found)
+                    wave1Changed = true
+                }
+            }
+
+            // Merge Crossref Wave 1 results
+            missingForCrossref.forEach { (idx, doi) ->
+                val found = crossrefMap[doi.lowercase()]
+                if (!found.isNullOrBlank() && !isFullAbstract(updated[idx].description)) {
+                    updated[idx] = updated[idx].copy(description = found)
+                    wave1Changed = true
+                }
+            }
+
+            // Merge Europe PMC fullTextXML formal abstracts first
+            fullTextMap.forEach { (idx, text) ->
+                if (isFullAbstract(text) && !isFullAbstract(updated[idx].description)) {
+                    updated[idx] = updated[idx].copy(description = text)
+                    wave1Changed = true
+                }
+            }
+
+            // Index RSS entries per journal by DOI and normalized title
+            val rssByJournalDoi = rssByJournal.mapValues { (_, entries) ->
+                entries.mapNotNull { e -> e.doi?.let { it to e } }.toMap()
+            }
+            val rssByJournalTitle = rssByJournal.mapValues { (_, entries) ->
+                entries.filter { it.normalizedTitle.isNotEmpty() }.associateBy { it.normalizedTitle }
+            }
+
+            // Merge RSS formal abstracts and section-based pubType upgrades
+            missingIndices.forEach { idx ->
+                val art = updated[idx]
+                val doiKey = art.doi?.trim()?.lowercase()
+                val titleKey = normalizeTitleKey(art.title)
+                val rssMatch = doiKey?.let { rssByJournalDoi[art.journalId]?.get(it) }
+                    ?: rssByJournalTitle[art.journalId]?.get(titleKey)
+                if (rssMatch != null) {
+                    var next = art
+                    if (rssMatch.isFullAbstract && !isFullAbstract(next.description)) {
+                        next = next.copy(description = rssMatch.description)
+                    }
+                    if (!rssMatch.inferredPubType.isNullOrBlank() &&
+                        (next.publicationType.isNullOrBlank() || next.publicationType == "ARTICLE")
+                    ) {
+                        next = next.copy(publicationType = rssMatch.inferredPubType)
+                    }
+                    if (next != art) {
+                        updated[idx] = next
+                        wave1Changed = true
+                    }
+                }
+            }
+
+            // Merge Europe PMC fullTextXML opening excerpts for articles still missing description
+            fullTextMap.forEach { (idx, text) ->
+                if (!isFullAbstract(text) && isPlaceholderDescription(updated[idx].description)) {
+                    updated[idx] = updated[idx].copy(description = text)
+                    wave1Changed = true
+                }
+            }
+
+            // Merge RSS opening excerpts for articles still missing description
+            missingIndices.forEach { idx ->
+                val art = updated[idx]
+                if (!isPlaceholderDescription(art.description)) return@forEach
+                val doiKey = art.doi?.trim()?.lowercase()
+                val titleKey = normalizeTitleKey(art.title)
+                val rssMatch = doiKey?.let { rssByJournalDoi[art.journalId]?.get(it) }
+                    ?: rssByJournalTitle[art.journalId]?.get(titleKey)
+                if (rssMatch != null && rssMatch.description.isNotBlank()) {
+                    updated[idx] = art.copy(description = rssMatch.description)
+                    wave1Changed = true
+                }
+            }
+
+            if (wave1Changed) {
+                onProgress?.invoke(updated.toList())
+            }
+        }
+
+        // --- WAVE 2 (Semantic Scholar author metrics/abstracts/TLDR + OpenAlex + CommentOn context in parallel) ---
         val indexedLookupIds = updated.mapIndexedNotNull { index, article ->
-            if (!isPlaceholderDescription(article.description) &&
+            if (isFullAbstract(article.description) &&
                 article.firstAuthorHIndex != null &&
                 !article.firstAuthorProfileUrl.isNullOrBlank()
             ) {
@@ -260,9 +731,48 @@ class AuthorMetricsClient(
             val externalId = buildLookupId(article) ?: return@mapIndexedNotNull null
             index to externalId
         }
-        indexedLookupIds.chunked(BATCH_SIZE).forEach { chunk ->
-            val paperIds = chunk.map { it.second }
-            val batchResult = runCatching { fetchBatch(paperIds) }.getOrNull() ?: return@forEach
+        val missingFullForOpenAlex = updated.mapIndexedNotNull { idx, art ->
+            if (!isFullAbstract(art.description) && !art.doi.isNullOrBlank()) {
+                idx to art.doi.trim()
+            } else null
+        }
+        val parentPmidsNeeded = commentOnByIndex.entries
+            .filter { (idx, _) -> isPlaceholderDescription(updated[idx].description) }
+            .mapNotNull { (_, ref) -> ref.parentPmid }
+            .distinct()
+
+        val (s2Results, openAlexMap, parentTitlesByPmid) = coroutineScope {
+            val s2Deferred = async {
+                indexedLookupIds.chunked(BATCH_SIZE).map { chunk ->
+                    chunk to runCatching { fetchBatch(chunk.map { it.second }) }.getOrNull()
+                }
+            }
+            val openAlexDeferred = async {
+                buildMap<String, String> {
+                    missingFullForOpenAlex.chunked(OPENALEX_BATCH_SIZE).forEach { chunk ->
+                        runCatching { fetchOpenAlexAbstracts(chunk.map { it.second }) }
+                            .getOrNull()
+                            ?.let { putAll(it) }
+                    }
+                }
+            }
+            val parentTitlesDeferred = async {
+                if (parentPmidsNeeded.isEmpty()) emptyMap()
+                else buildMap<String, String> {
+                    parentPmidsNeeded.chunked(PUBMED_BATCH_SIZE).forEach { chunk ->
+                        runCatching { fetchPubMedBatch(chunk) }
+                            .getOrNull()
+                            ?.titlesByPmid
+                            ?.let { putAll(it) }
+                    }
+                }
+            }
+            Triple(s2Deferred.await(), openAlexDeferred.await(), parentTitlesDeferred.await())
+        }
+
+        val tldrByIndex = mutableMapOf<Int, String>()
+        s2Results.forEach { (chunk, batchResult) ->
+            if (batchResult == null) return@forEach
             chunk.forEachIndexed { offset, (articleIndex, _) ->
                 val paper = batchResult.getOrNull(offset) ?: return@forEachIndexed
                 val firstAuthor = paper.authors.firstOrNull()
@@ -271,7 +781,7 @@ class AuthorMetricsClient(
                     ?: firstAuthor?.authorId?.takeIf { it.isNotBlank() }
                         ?.let { "https://www.semanticscholar.org/author/$it" }
                     ?: existing.firstAuthorProfileUrl
-                val recoveredAbstract = if (isPlaceholderDescription(existing.description)) {
+                val recoveredAbstract = if (!isFullAbstract(existing.description)) {
                     cleanAbstract(paper.abstractText)
                 } else {
                     ""
@@ -290,79 +800,44 @@ class AuthorMetricsClient(
             }
         }
 
-        // 2. Batched Crossref DOI lookup (Polite Pool — fast and reliable without an API key)
-        val missingForCrossref = updated.mapIndexedNotNull { idx, art ->
-            if (isPlaceholderDescription(art.description) && !art.doi.isNullOrBlank()) {
-                idx to art.doi.trim()
-            } else null
-        }
-        missingForCrossref.chunked(CROSSREF_BATCH_SIZE).forEach { chunk ->
-            val byDoi = runCatching { fetchCrossrefAbstractsBatch(chunk.map { it.second }) }.getOrNull()
-                ?: return@forEach
-            chunk.forEach { (idx, doi) ->
-                val found = byDoi[doi.lowercase()]
-                if (!found.isNullOrBlank()) {
-                    updated[idx] = updated[idx].copy(description = found)
-                }
-            }
-        }
-
-        // 3. PubMed E-utilities batch fallback for remaining missing abstracts (by PMID)
-        val missingForPubMed = updated.mapIndexedNotNull { idx, art ->
-            if (isPlaceholderDescription(art.description) && !art.pmid.isNullOrBlank()) {
-                idx to art.pmid.trim()
-            } else null
-        }
-        missingForPubMed.chunked(PUBMED_BATCH_SIZE).forEach { chunk ->
-            val byPmid = runCatching { fetchPubMedAbstracts(chunk.map { it.second }) }.getOrNull()
-                ?: return@forEach
-            chunk.forEach { (idx, pmid) ->
-                val found = byPmid[pmid]
-                if (!found.isNullOrBlank()) {
-                    updated[idx] = updated[idx].copy(description = found)
-                }
-            }
-        }
-
-        // 4. Europe PMC fullTextXML fallback for Open Access / PMC articles (abstract or opening excerpt)
-        val missingForEpmcFullText = updated.mapIndexedNotNull { idx, art ->
-            if (isPlaceholderDescription(art.description) && !art.pmcid.isNullOrBlank()) {
-                idx to art.pmcid.trim()
-            } else null
-        }.take(EPMC_FULLTEXT_MAX_LOOKUPS)
-        missingForEpmcFullText.forEach { (idx, pmcid) ->
-            val found = runCatching { fetchEuropePmcFullTextAbstractOrExcerpt(pmcid) }.getOrNull()
-            if (!found.isNullOrBlank()) {
+        // OpenAlex full abstracts (can upgrade empty descriptions or fallback excerpts/summaries)
+        missingFullForOpenAlex.forEach { (idx, doi) ->
+            val found = openAlexMap[doi.lowercase()]
+            if (!found.isNullOrBlank() && !isFullAbstract(updated[idx].description)) {
                 updated[idx] = updated[idx].copy(description = found)
             }
         }
 
-        // 5. OpenAlex batch fallback for any remaining missing abstracts (by DOI)
-        val missingForOpenAlex = updated.mapIndexedNotNull { idx, art ->
-            if (isPlaceholderDescription(art.description) && !art.doi.isNullOrBlank()) {
-                idx to art.doi.trim()
-            } else null
-        }
-        missingForOpenAlex.chunked(OPENALEX_BATCH_SIZE).forEach { chunk ->
-            val byDoi = runCatching { fetchOpenAlexAbstracts(chunk.map { it.second }) }.getOrNull()
-                ?: return@forEach
-            chunk.forEach { (idx, doi) ->
-                val found = byDoi[doi.lowercase()]
-                if (!found.isNullOrBlank()) {
-                    updated[idx] = updated[idx].copy(description = found)
-                }
-            }
-        }
-
-        // 6. Semantic Scholar TLDR fallback if no formal abstract or excerpt was recovered
+        // Semantic Scholar TLDR fallback if still empty
         tldrByIndex.forEach { (idx, tldr) ->
             if (isPlaceholderDescription(updated[idx].description)) {
                 updated[idx] = updated[idx].copy(description = "Summary: $tldr")
             }
         }
 
+        // PubMed CommentOn parent-article context fallback if still empty
+        commentOnByIndex.forEach { (idx, ref) ->
+            if (isPlaceholderDescription(updated[idx].description)) {
+                val parentTitle = ref.parentPmid?.let { parentTitlesByPmid[it] }
+                val contextText = when {
+                    !parentTitle.isNullOrBlank() && !ref.refSource.isNullOrBlank() ->
+                        "Comment on: $parentTitle (${ref.refSource})"
+                    !parentTitle.isNullOrBlank() ->
+                        "Comment on: $parentTitle"
+                    !ref.refSource.isNullOrBlank() ->
+                        "Comment on: ${ref.refSource}"
+                    else -> null
+                }
+                if (!contextText.isNullOrBlank()) {
+                    updated[idx] = updated[idx].copy(description = contextText)
+                }
+            }
+        }
+
         updated
     }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private fun buildLookupId(article: Article): String? {
         val doi = article.doi?.trim()?.takeIf { it.isNotEmpty() }
@@ -425,7 +900,7 @@ class AuthorMetricsClient(
         }
     }
 
-    private fun fetchPubMedAbstracts(pmids: List<String>): Map<String, String> {
+    private fun fetchPubMedBatch(pmids: List<String>): PubMedParsedBatch {
         val url = pubMedEfetchUrl.toHttpUrl().newBuilder()
             .addQueryParameter("db", "pubmed")
             .addQueryParameter("id", pmids.joinToString(","))
@@ -442,7 +917,21 @@ class AuthorMetricsClient(
                 throw IllegalStateException("PubMed E-utilities HTTP ${response.code}")
             }
             val body = response.body?.string().orEmpty()
-            return parsePubMedAbstractsXml(body)
+            return parsePubMedXml(body)
+        }
+    }
+
+    private fun fetchJournalRssEntries(feedUrl: String): List<RssEntry> {
+        val request = Request.Builder()
+            .url(feedUrl)
+            .get()
+            .header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return emptyList()
+            val body = response.body?.string().orEmpty()
+            return parseJournalFeedXml(body)
         }
     }
 

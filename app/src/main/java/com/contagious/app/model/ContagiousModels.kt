@@ -70,7 +70,8 @@ data class FeedConfig(
     val sortOption: SortOption = SortOption.PUBLISH_DATE_DESC,
     val removedArticleIds: Set<String> = emptySet(),
     val savedArticleIds: Set<String> = emptySet(),
-    val fontScale: Float = DEFAULT_FONT_SCALE
+    val fontScale: Float = DEFAULT_FONT_SCALE,
+    val onlyWithAbstract: Boolean = false
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
@@ -639,6 +640,10 @@ object FeedEngine {
         val filtered = articles.asSequence()
             .filter { it.id !in config.removedArticleIds }
             .filter { it.id !in config.savedArticleIds }
+            .filter {
+                !config.onlyWithAbstract ||
+                    (it.description.isNotBlank() && !it.description.trimStart().startsWith("Recently published in "))
+            }
             .filter { config.selectedJournalIds.isEmpty() || it.journalId in config.selectedJournalIds }
             .filter { article ->
                 config.selectedCategoryIds.isEmpty() ||
@@ -793,7 +798,8 @@ object FeedEngine {
         "Limitations",
         "Funding",
         "Summary",
-        "Excerpt"
+        "Excerpt",
+        "Comment on"
     )
 
     private val ABSTRACT_SECTION_REGEX: Regex = run {

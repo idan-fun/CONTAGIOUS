@@ -37,6 +37,7 @@ class PreferencesRepository(private val context: Context) {
         val SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
         val SEEN_ARTICLE_IDS = stringSetPreferencesKey("seen_article_ids")
         val FONT_SCALE = floatPreferencesKey("font_scale")
+        val ONLY_WITH_ABSTRACT = androidx.datastore.preferences.core.booleanPreferencesKey("only_with_abstract")
         val CACHED_ARTICLES_JSON = stringPreferencesKey("cached_articles_json")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
@@ -66,6 +67,7 @@ class PreferencesRepository(private val context: Context) {
         val savedIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
         val fontScale = (prefs[Keys.FONT_SCALE] ?: FeedConfig.DEFAULT_FONT_SCALE)
             .coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
+        val onlyWithAbstract = prefs[Keys.ONLY_WITH_ABSTRACT] ?: false
 
         FeedConfig(
             selectedCategoryIds = categories,
@@ -74,7 +76,8 @@ class PreferencesRepository(private val context: Context) {
             sortOption = sortOption,
             removedArticleIds = removedIds,
             savedArticleIds = savedIds,
-            fontScale = fontScale
+            fontScale = fontScale,
+            onlyWithAbstract = onlyWithAbstract
         )
     }
 
@@ -138,6 +141,12 @@ class PreferencesRepository(private val context: Context) {
         val clamped = scale.coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.FONT_SCALE] = clamped
+        }
+    }
+
+    suspend fun updateOnlyWithAbstract(onlyWithAbstract: Boolean) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.ONLY_WITH_ABSTRACT] = onlyWithAbstract
         }
     }
 

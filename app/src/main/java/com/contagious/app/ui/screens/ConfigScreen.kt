@@ -36,6 +36,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +78,7 @@ fun ConfigScreen(
     onClearJournals: () -> Unit,
     onSetMaxDays: (Int) -> Unit,
     onSetFontScale: (Float) -> Unit,
+    onSetOnlyWithAbstract: (Boolean) -> Unit,
     onRestoreRemoved: () -> Unit,
     onApplyAndBack: () -> Unit,
     onBuyMeATea: () -> Unit,
@@ -227,6 +230,44 @@ fun ConfigScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // 1a. Abstract & Summary Filter
+            item(key = "only_with_abstract") {
+                SectionCard(
+                    title = "Abstract Filter",
+                    subtitle = "Hide letters, commentaries & advance notices with no published abstract or excerpt"
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSetOnlyWithAbstract(!config.onlyWithAbstract) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Only show articles with abstract or summary",
+                            color = ContagiousColors.TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = config.onlyWithAbstract,
+                            onCheckedChange = onSetOnlyWithAbstract,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF04261B),
+                                checkedTrackColor = ContagiousColors.Emerald,
+                                uncheckedThumbColor = ContagiousColors.TextMuted,
+                                uncheckedTrackColor = ContagiousColors.SurfaceElevated,
+                                uncheckedBorderColor = ContagiousColors.SurfaceBorder
+                            )
+                        )
                     }
                 }
             }

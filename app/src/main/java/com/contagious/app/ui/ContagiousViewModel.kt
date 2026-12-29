@@ -135,11 +135,22 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun descriptionPriority(text: String): Int {
+        val trimmed = text.trimStart()
+        return when {
+            AuthorMetricsClient.isPlaceholderDescription(trimmed) -> 0
+            trimmed.startsWith("Comment on:") -> 1
+            trimmed.startsWith("Summary:") -> 2
+            trimmed.startsWith("Excerpt:") -> 3
+            else -> 4 // Full formal abstract
+        }
+    }
+
     private fun mergeArticleMetadata(incoming: Article, existing: Article?): Article {
         return if (existing != null) {
             val mergedDescription = when {
-                AuthorMetricsClient.isFullAbstract(incoming.description) -> incoming.description
-                AuthorMetricsClient.isFullAbstract(existing.description) -> existing.description
+                descriptionPriority(incoming.description) > descriptionPriority(existing.description) -> incoming.description
+                descriptionPriority(existing.description) > descriptionPriority(incoming.description) -> existing.description
                 !AuthorMetricsClient.isPlaceholderDescription(incoming.description) -> incoming.description
                 !AuthorMetricsClient.isPlaceholderDescription(existing.description) -> existing.description
                 else -> ""
@@ -163,18 +174,35 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun mergeEnrichedSnapshot(current: List<Article>, enriched: List<Article>): List<Article> {
+        if (current.isEmpty()) return enriched
+        val enrichedById = enriched.associateBy { it.id }
+        return current.map { existing ->
+            val updated = enrichedById[existing.id] ?: return@map existing
+            mergeArticleMetadata(incoming = updated, existing = existing)
+        }
+    }
+
     private fun enrichAuthorsInBackground(articles: List<Article>, persistCache: Boolean) {
         if (articles.isEmpty()) return
         enrichAuthorsJob?.cancel()
         enrichAuthorsJob = viewModelScope.launch {
-            val enriched = authorMetricsClient.enrichFirstAuthors(articles)
-            if (enriched != _rawArticles.value) {
-                _rawArticles.value = enriched
-                if (persistCache) {
-                    prefs.saveCachedArticles(enriched)
+            suspend fun publish(snapshot: List<Article>) {
+                val merged = mergeEnrichedSnapshot(_rawArticles.value, snapshot)
+                if (merged != _rawArticles.value) {
+                    _rawArticles.value = merged
+                    if (persistCache) {
+                        prefs.saveCachedArticles(merged)
+                    }
+                    applyState(articles = merged)
                 }
-                applyState(articles = enriched)
             }
+
+            val enriched = authorMetricsClient.enrichFirstAuthors(
+                articles = articles,
+                onProgress = { partial -> publish(partial) }
+            )
+            publish(enriched)
         }
     }
 
@@ -373,6 +401,10 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                         prefs.saveCachedArticles(mergedArticles)
                         prefs.markArticlesSeen(mergedArticles.map { it.id }.toSet())
                         enrichAuthorsInBackground(mergedArticles, persistCache = true)
+                    } else if (mergedArticles.any { AuthorMetricsClient.isPlaceholderDescription(it.description) } &&
+                        enrichAuthorsJob?.isActive != true
+                    ) {
+                        enrichAuthorsInBackground(mergedArticles, persistCache = true)
                     }
                 }
             }
@@ -474,6 +506,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         val clamped = scale.coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
         viewModelScope.launch {
             prefs.updateFontScale(clamped)
+        }
+    }
+
+    fun setOnlyWithAbstract(onlyWithAbstract: Boolean) {
+        viewModelScope.launch {
+            prefs.updateOnlyWithAbstract(onlyWithAbstract)
         }
     }
 

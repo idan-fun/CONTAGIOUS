@@ -292,6 +292,7 @@ private fun ContagiousApp(
                 onClearJournals = { viewModel.clearAllJournals() },
                 onSetMaxDays = { viewModel.setMaxDaysToKeep(it) },
                 onSetFontScale = { viewModel.setFontScale(it) },
+                onSetOnlyWithAbstract = { viewModel.setOnlyWithAbstract(it) },
                 onRestoreRemoved = {
                     viewModel.restoreAllRemovedArticles()
                     scope.launch {
