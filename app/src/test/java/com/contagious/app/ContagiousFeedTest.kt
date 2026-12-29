@@ -505,4 +505,81 @@ class ContagiousFeedTest {
         assertEquals("ARTICLE", articles[3].publicationType)
         assertTrue(com.contagious.app.data.OfflineSampleData.buildSampleArticles(today).all { !it.publicationType.isNullOrBlank() })
     }
+
+    @Test
+    fun `parses PubMed XML abstracts including structured section labels`() {
+        val xml = """
+            <PubmedArticleSet>
+              <PubmedArticle>
+                <MedlineCitation>
+                  <PMID Version="1">12345678</PMID>
+                  <Article>
+                    <Abstract>
+                      <AbstractText Label="BACKGROUND">Influenza burden remains high.</AbstractText>
+                      <AbstractText Label="RESULTS">Vaccine reduced hospitalization by <i>42%</i>.</AbstractText>
+                    </Abstract>
+                  </Article>
+                </MedlineCitation>
+              </PubmedArticle>
+            </PubmedArticleSet>
+        """.trimIndent()
+        val parsed = AuthorMetricsClient.parsePubMedAbstractsXml(xml)
+        assertEquals(
+            "BACKGROUND: Influenza burden remains high.\nRESULTS: Vaccine reduced hospitalization by 42%.",
+            parsed["12345678"]
+        )
+    }
+
+    @Test
+    fun `recovers missing abstract via PubMed and Crossref when Semantic Scholar and OpenAlex fail`() = runTest {
+        val server = MockWebServer()
+        // 1. Semantic Scholar returns 429
+        server.enqueue(MockResponse().setResponseCode(429).setBody("Too Many Requests"))
+        // 2. OpenAlex returns 429
+        server.enqueue(MockResponse().setResponseCode(429).setBody("Rate limit exceeded"))
+        // 3. PubMed XML returns abstract for pmid 1001 only
+        val pubMedXml = """
+            <PubmedArticleSet>
+              <PubmedArticle>
+                <MedlineCitation>
+                  <PMID Version="1">1001</PMID>
+                  <Article>
+                    <Abstract>
+                      <AbstractText>Recovered from PubMed.</AbstractText>
+                    </Abstract>
+                  </Article>
+                </MedlineCitation>
+              </PubmedArticle>
+            </PubmedArticleSet>
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(pubMedXml))
+        // 4. Crossref returns JATS XML abstract for remaining DOI 10.1016/test2
+        val crossrefJson = """
+            {
+              "message": {
+                "abstract": "<jats:p>Recovered from &amp; Crossref.</jats:p>"
+              }
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(crossrefJson))
+        server.start()
+
+        try {
+            val client = AuthorMetricsClient(
+                batchUrl = server.url("/paper/batch").toString(),
+                openAlexWorksUrl = server.url("/openalex/works").toString(),
+                pubMedEfetchUrl = server.url("/pubmed/efetch").toString(),
+                crossrefWorksUrl = server.url("/crossref/works").toString()
+            )
+            val input = listOf(
+                sampleArticles[0].copy(description = "", doi = "10.1016/test1", pmid = "1001"),
+                sampleArticles[1].copy(description = "", doi = "10.1016/test2", pmid = "1002")
+            )
+            val enriched = client.enrichFirstAuthors(input)
+            assertEquals("Recovered from PubMed.", enriched[0].description)
+            assertEquals("Recovered from & Crossref.", enriched[1].description)
+        } finally {
+            server.shutdown()
+        }
+    }
 }
