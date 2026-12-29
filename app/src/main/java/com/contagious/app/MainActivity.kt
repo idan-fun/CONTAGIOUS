@@ -226,6 +226,9 @@ private fun ContagiousApp(
                 },
                 onBuyMeATea = { openExternalLink(BUY_ME_A_TEA_URL, "Buy Me a Tea") },
                 onRestoreRemoved = { viewModel.restoreAllRemovedArticles() },
+                onAppResumed = viewModel::onAppResumed,
+                onPeriodicCheckTick = viewModel::onPeriodicCheckTick,
+                onClearNewArticleIndicators = viewModel::clearNewArticleIndicators,
                 modifier = Modifier.padding(innerPadding)
             )
 
