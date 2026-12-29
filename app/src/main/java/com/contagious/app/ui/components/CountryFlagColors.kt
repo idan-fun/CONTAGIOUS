@@ -46,12 +46,17 @@ object CountryFlagColors {
         "MA" to FlagPalette(listOf(Color(0xFFC1272D), Color(0xFF006233), Color(0xFFC1272D))),
         "TR" to FlagPalette(listOf(Color(0xFFE30A17), Color(0xFFFFFFFF), Color(0xFFE30A17))),
         "IR" to FlagPalette(listOf(Color(0xFF239F40), Color(0xFFFFFFFF), Color(0xFFDA0000))),
-"CD" to FlagPalette(listOf(Color(0xFF007FFF), Color(0xFFF7D618), Color(0xFFCE1021))),
+        "CD" to FlagPalette(listOf(Color(0xFF007FFF), Color(0xFFF7D618), Color(0xFFCE1021))),
         "UG" to FlagPalette(listOf(Color(0xFF1A1A1A), Color(0xFFFCDC04), Color(0xFFD90000))),
         "KZ" to FlagPalette(listOf(Color(0xFF00AFCA), Color(0xFFFEC50C), Color(0xFF00AFCA))),
         "MG" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFFC3D32), Color(0xFF007E3A))),
         "TN" to FlagPalette(listOf(Color(0xFFE70013), Color(0xFFFFFFFF), Color(0xFFE70013))),
         "LB" to FlagPalette(listOf(Color(0xFFED1C24), Color(0xFFFFFFFF), Color(0xFF00A651))),
+        "TZ" to FlagPalette(listOf(Color(0xFF1EB53A), Color(0xFFFCD116), Color(0xFF00A3DD))),
+        "OM" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFDB161B), Color(0xFF008000))),
+        "CG" to FlagPalette(listOf(Color(0xFF009543), Color(0xFFFBDE4A), Color(0xFFDC241F))),
+        "RW" to FlagPalette(listOf(Color(0xFF00A1DE), Color(0xFFFAD201), Color(0xFF20603D))),
+        "BF" to FlagPalette(listOf(Color(0xFFEF2B2D), Color(0xFF009E49))),
         // Americas
         "US" to FlagPalette(listOf(Color(0xFF3C3B6E), Color(0xFFFFFFFF), Color(0xFFB22234))),
         "CA" to FlagPalette(listOf(Color(0xFFFF0000), Color(0xFFFFFFFF), Color(0xFFFF0000)), verticalStripes = true),
@@ -61,6 +66,7 @@ object CountryFlagColors {
         "CL" to FlagPalette(listOf(Color(0xFF0039A6), Color(0xFFFFFFFF), Color(0xFFD52B1E))),
         "CO" to FlagPalette(listOf(Color(0xFFFCD116), Color(0xFF003893), Color(0xFFCE1126))),
         "PE" to FlagPalette(listOf(Color(0xFFD91023), Color(0xFFFFFFFF), Color(0xFFD91023)), verticalStripes = true),
+        "EC" to FlagPalette(listOf(Color(0xFFFFDD00), Color(0xFF034EA2), Color(0xFFED1C24))),
 
         // Europe
         "GB" to FlagPalette(listOf(Color(0xFF012169), Color(0xFFFFFFFF), Color(0xFFC8102E))),
@@ -85,6 +91,8 @@ object CountryFlagColors {
         "RO" to FlagPalette(listOf(Color(0xFF002B7F), Color(0xFFFCD116), Color(0xFFCE1126)), verticalStripes = true),
         "UA" to FlagPalette(listOf(Color(0xFF0057B7), Color(0xFFFFD700))),
         "RU" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF0039A6), Color(0xFFD52B1E))),
+        "SK" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF0B4EA2), Color(0xFFEE1C25))),
+        "SI" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF005DA4), Color(0xFFED1C24))),
 
         // Asia-Pacific
         "CN" to FlagPalette(listOf(Color(0xFFDE2910), Color(0xFFFFDE00), Color(0xFFDE2910))),
@@ -170,6 +178,14 @@ object CountryFlagColors {
               Regex("\\b(madagascar|antananarivo)\\b") to "MG",
               Regex("\\b(tunisia|tunis|sfax)\\b") to "TN",
               Regex("\\b(lebanon|beirut)\\b") to "LB",
+        Regex("\\b(tanzania|dar es salaam|zanzibar|arusha|mwanza|kilimanjaro)\\b") to "TZ",
+        Regex("\\b(oman|muscat)\\b") to "OM",
+        Regex("\\b(republic of the congo|congo-brazzaville|brazzaville)\\b") to "CG",
+        Regex("\\b(rwanda|kigali)\\b") to "RW",
+        Regex("\\b(burkina faso|ouagadougou|bobo-dioulasso)\\b") to "BF",
+        Regex("\\b(ecuador|quito|guayaquil|galapagos|galápagos)\\b") to "EC",
+        Regex("\\b(slovakia|slovak republic|bratislava|kosice|košice)\\b") to "SK",
+        Regex("\\b(slovenia|ljubljana|maribor)\\b") to "SI",
         Regex (",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
         Regex("\\b(california|massachusetts|new york|texas|maryland|pennsylvania|washington|north carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|new jersey|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|cdc|nih)\\b") to "US"
     )
@@ -181,7 +197,7 @@ object CountryFlagColors {
         ".ie" to "IE", ".pt" to "PT", ".gr" to "GR", ".ca" to "CA", ".au" to "AU",
         ".nz" to "NZ", ".cn" to "CN", ".jp" to "JP", ".kr" to "KR", ".sg" to "SG",
         ".in" to "IN", ".br" to "BR", ".mx" to "MX", ".ar" to "AR", ".za" to "ZA",
-        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB"
+        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI"
     )
 
     fun paletteFor(countryCode: String?): FlagPalette? {
