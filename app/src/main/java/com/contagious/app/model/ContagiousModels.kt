@@ -57,10 +57,6 @@ data class Article(
     val firstAuthorProfileUrl: String? = null,
     val firstAuthorHIndex: Int? = null,
     val firstAuthorCountryCode: String? = null,
-    val lastAuthor: String? = null,
-    val lastAuthorProfileUrl: String? = null,
-    val lastAuthorHIndex: Int? = null,
-    val lastAuthorCountryCode: String? = null,
     val citedByCount: Int = 0,
     val publicationType: String? = null,
     val keywords: List<String> = emptyList(),
@@ -675,7 +671,6 @@ object FeedEngine {
                     article.title.lowercase().contains(normalizedSearch) ||
                         article.description.lowercase().contains(normalizedSearch) ||
                         article.firstAuthor.lowercase().contains(normalizedSearch) ||
-                        (article.lastAuthor?.lowercase()?.contains(normalizedSearch) == true) ||
                         article.journalName.lowercase().contains(normalizedSearch) ||
                         (article.publicationType?.lowercase()?.contains(normalizedSearch) == true) ||
                         (article.tldr?.lowercase()?.contains(normalizedSearch) == true) ||
@@ -722,18 +717,6 @@ object FeedEngine {
     }
 
     /**
-     * Returns the direct public researcher profile URL for [article]'s senior (last) author
-     * when present, or falls back to a Semantic Scholar search link. Returns null for
-     * single-author articles.
-     */
-    fun resolveLastAuthorProfileUrl(article: Article): String? {
-        val name = article.lastAuthor?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        article.lastAuthorProfileUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        val encoded = java.net.URLEncoder.encode(name, "UTF-8")
-        return "https://www.semanticscholar.org/search?q=$encoded"
-    }
-
-    /**
      * Returns the index of the first previously shown article in [visibleArticles] when a
      * chronological boundary exists (at least one new item above and one previously shown
      * item below). Returns null for Impact Factor sort, active search, or when no boundary exists.
@@ -776,6 +759,19 @@ object FeedEngine {
         if (previouslySeenIds.isEmpty()) return eligible
         val (seen, unseen) = eligible.partition { it.id in previouslySeenIds }
         return unseen + seen
+    }
+
+    /**
+     * Builds a clean plain-text share payload containing the article's title and URL.
+     */
+    fun buildArticleShareText(article: Article): String {
+        val title = article.title.trim()
+        val url = article.fullTextUrl.trim()
+        return when {
+            title.isNotEmpty() && url.isNotEmpty() -> "$title\n$url"
+            title.isNotEmpty() -> title
+            else -> url
+        }
     }
 
     /**

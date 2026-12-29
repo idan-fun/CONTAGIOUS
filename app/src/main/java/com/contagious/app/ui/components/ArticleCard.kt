@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,8 +79,8 @@ fun ArticleCard(
     onSave: ((Article) -> Unit)? = null,
     onReturnToFeed: ((Article) -> Unit)? = null,
     onOpenAuthorProfile: ((Article) -> Unit)? = null,
-    onOpenLastAuthorProfile: ((Article) -> Unit)? = null,
     onOpenCitations: ((Article) -> Unit)? = null,
+    onShare: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
     hasNewArticlesAbove: Boolean = false,
@@ -212,7 +213,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // First & Senior Authors (linked to public researcher profiles) + h-index + tappable Citations badge
+            // First Author (linked to public researcher profile) + h-index + tappable Citations badge
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -225,18 +226,6 @@ fun ArticleCard(
                     fontScale = fontScale,
                     onClick = onOpenAuthorProfile?.let { cb -> { cb(article) } }
                 )
-
-                val seniorName = article.lastAuthor?.trim()?.takeIf { it.isNotEmpty() }
-                if (seniorName != null) {
-                    AuthorBadgeGroup(
-                        label = "Senior author: ",
-                        authorName = seniorName,
-                        countryCode = article.lastAuthorCountryCode,
-                        hIndex = article.lastAuthorHIndex,
-                        fontScale = fontScale,
-                        onClick = onOpenLastAuthorProfile?.let { cb -> { cb(article) } }
-                    )
-                }
 
                 if (article.citedByCount > 0) {
                     Surface(
@@ -360,10 +349,10 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Action row: Full Text link + Save (Feed) / To Feed (Saved) + Remove + Back to Top
+            // Action row: Full Text + Save/To Feed + Remove + Share + Back to Top
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
@@ -374,18 +363,18 @@ fun ArticleCard(
                         containerColor = ContagiousColors.Emerald,
                         contentColor = Color(0xFF04261B)
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Full Text",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -400,18 +389,18 @@ fun ArticleCard(
                             containerColor = Color(0xFF0C2A3E),
                             contentColor = ContagiousColors.Sky
                         ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.BookmarkBorder,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "Save",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -427,18 +416,18 @@ fun ArticleCard(
                             containerColor = Color(0xFF0C2A3E),
                             contentColor = ContagiousColors.Sky
                         ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Undo,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "To Feed",
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -453,21 +442,40 @@ fun ArticleCard(
                         containerColor = ContagiousColors.CrimsonSoft.copy(alpha = 0.45f),
                         contentColor = Color(0xFFFDA4AF)
                     ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = "Remove",
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         softWrap = false
                     )
+                }
+
+                if (onShare != null) {
+                    OutlinedIconButton(
+                        onClick = { onShare(article) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+                        colors = IconButtonDefaults.outlinedIconButtonColors(
+                            containerColor = ContagiousColors.SurfaceElevated,
+                            contentColor = ContagiousColors.TextSecondary
+                        ),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share article",
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
 
                 // Compact utility action: Return to top of list (Material 3 40dp visual / 48dp touch target)
