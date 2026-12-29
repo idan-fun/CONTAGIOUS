@@ -751,9 +751,13 @@ class AuthorMetricsClient(
 
         // --- WAVE 2 (Semantic Scholar author metrics/abstracts/TLDR + OpenAlex + CommentOn context in parallel) ---
         val indexedLookupIds = updated.mapIndexedNotNull { index, article ->
+            val needsFirstAuthor = article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank()
+            val needsLastAuthor = !article.lastAuthor.isNullOrBlank() &&
+                (article.lastAuthorHIndex == null || article.lastAuthorProfileUrl.isNullOrBlank())
             if (isFullAbstract(article.description) &&
-                article.firstAuthorHIndex != null &&
-                !article.firstAuthorProfileUrl.isNullOrBlank()
+                !needsFirstAuthor &&
+                !needsLastAuthor &&
+                !article.tldr.isNullOrBlank()
             ) {
                 return@mapIndexedNotNull null
             }
@@ -805,26 +809,46 @@ class AuthorMetricsClient(
             chunk.forEachIndexed { offset, (articleIndex, _) ->
                 val paper = batchResult.getOrNull(offset) ?: return@forEachIndexed
                 val firstAuthor = paper.authors.firstOrNull()
+                val lastAuthorDto = if (paper.authors.size >= 2) paper.authors.last() else null
                 val existing = updated[articleIndex]
                 val resolvedProfileUrl = firstAuthor?.url?.takeIf { it.isNotBlank() }
                     ?: firstAuthor?.authorId?.takeIf { it.isNotBlank() }
                         ?.let { "https://www.semanticscholar.org/author/$it" }
                     ?: existing.firstAuthorProfileUrl
+                val resolvedLastAuthorName = existing.lastAuthor?.takeIf { it.isNotBlank() }
+                    ?: lastAuthorDto?.name?.trim()?.takeIf {
+                        it.isNotEmpty() && !it.equals(existing.firstAuthor.trim(), ignoreCase = true)
+                    }
+                val resolvedLastProfileUrl = if (resolvedLastAuthorName != null) {
+                    lastAuthorDto?.url?.takeIf { it.isNotBlank() }
+                        ?: lastAuthorDto?.authorId?.takeIf { it.isNotBlank() }
+                            ?.let { "https://www.semanticscholar.org/author/$it" }
+                        ?: existing.lastAuthorProfileUrl
+                } else {
+                    existing.lastAuthorProfileUrl
+                }
+                val resolvedLastHIndex = if (resolvedLastAuthorName != null) {
+                    lastAuthorDto?.hIndex ?: existing.lastAuthorHIndex
+                } else {
+                    existing.lastAuthorHIndex
+                }
                 val recoveredAbstract = if (!isFullAbstract(existing.description)) {
                     cleanAbstract(paper.abstractText)
                 } else {
                     ""
                 }
-                if (isPlaceholderDescription(existing.description) && recoveredAbstract.isBlank()) {
-                    val tldrText = cleanAbstract(paper.tldr?.text)
-                    if (tldrText.isNotBlank()) {
-                        tldrByIndex[articleIndex] = tldrText
-                    }
+                val cleanedTldr = cleanAbstract(paper.tldr?.text).takeIf { it.isNotBlank() }
+                if (isPlaceholderDescription(existing.description) && recoveredAbstract.isBlank() && cleanedTldr != null) {
+                    tldrByIndex[articleIndex] = cleanedTldr
                 }
                 updated[articleIndex] = existing.copy(
                     firstAuthorProfileUrl = resolvedProfileUrl,
                     firstAuthorHIndex = firstAuthor?.hIndex ?: existing.firstAuthorHIndex,
-                    description = recoveredAbstract.ifBlank { existing.description }
+                    lastAuthor = resolvedLastAuthorName,
+                    lastAuthorProfileUrl = resolvedLastProfileUrl,
+                    lastAuthorHIndex = resolvedLastHIndex,
+                    description = recoveredAbstract.ifBlank { existing.description },
+                    tldr = cleanedTldr ?: existing.tldr
                 )
             }
         }

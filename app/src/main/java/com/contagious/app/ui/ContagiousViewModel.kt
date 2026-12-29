@@ -4,9 +4,11 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.contagious.app.data.AuthorMetricsClient
+import com.contagious.app.data.CitationsResult
 import com.contagious.app.data.EuropePmcClient
 import com.contagious.app.data.PreferencesRepository
 import com.contagious.app.model.Article
+import com.contagious.app.model.CitingArticle
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
@@ -35,7 +37,12 @@ data class ContagiousUiState(
     val errorMessage: String? = null,
     val lastUpdatedLabel: String? = null,
     val newArticleIds: Set<String> = emptySet(),
-    val pendingScrollToTopToken: Int = 0
+    val pendingScrollToTopToken: Int = 0,
+    val citationsSheetArticle: Article? = null,
+    val citationsSheetItems: List<CitingArticle> = emptyList(),
+    val citationsSheetTotalCount: Int = 0,
+    val isLoadingCitations: Boolean = false,
+    val citationsErrorMessage: String? = null
 )
 
 class ContagiousViewModel(application: Application) : AndroidViewModel(application) {
@@ -58,7 +65,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var firstWaveEnrichJob: Job? = null
     private var enrichAuthorsJob: Job? = null
     private var enrichSearchJob: Job? = null
+    private var citationsJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
+    private val citationsCache = mutableMapOf<String, CitationsResult>()
     private var lastFetchedSignature: String? = null
     private var lastSuccessfulFetchAtMs: Long = 0L
 
@@ -189,9 +198,14 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                lastAuthor = incoming.lastAuthor ?: existing.lastAuthor,
+                lastAuthorHIndex = incoming.lastAuthorHIndex ?: existing.lastAuthorHIndex,
+                lastAuthorProfileUrl = incoming.lastAuthorProfileUrl ?: existing.lastAuthorProfileUrl,
+                lastAuthorCountryCode = incoming.lastAuthorCountryCode ?: existing.lastAuthorCountryCode,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
                 publicationType = mergedPublicationType,
-                keywords = incoming.keywords.ifEmpty { existing.keywords }
+                keywords = incoming.keywords.ifEmpty { existing.keywords },
+                tldr = incoming.tldr ?: existing.tldr
             )
         } else {
             incoming
@@ -210,7 +224,11 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private fun needsEnrichment(article: Article): Boolean {
         if (AuthorMetricsClient.isPlaceholderDescription(article.description)) return true
         val hasLookupId = !article.doi.isNullOrBlank() || !article.pmid.isNullOrBlank()
-        return hasLookupId && (article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank())
+        if (!hasLookupId) return false
+        val needsFirst = article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank()
+        val needsLast = !article.lastAuthor.isNullOrBlank() &&
+            (article.lastAuthorHIndex == null || article.lastAuthorProfileUrl.isNullOrBlank())
+        return needsFirst || needsLast || article.tldr.isNullOrBlank()
     }
 
     private fun prioritizedMissingForEnrichment(
@@ -689,5 +707,65 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onLeaveConfigScreen() {
         refreshFeed(force = false)
+    }
+
+    fun openCitationsSheet(article: Article) {
+        citationsJob?.cancel()
+        val cached = citationsCache[article.id]
+        if (cached != null && cached.errorMessage == null) {
+            _uiState.update {
+                it.copy(
+                    citationsSheetArticle = article,
+                    citationsSheetItems = cached.citations,
+                    citationsSheetTotalCount = maxOf(cached.totalCount, article.citedByCount),
+                    isLoadingCitations = false,
+                    citationsErrorMessage = null
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                citationsSheetArticle = article,
+                citationsSheetItems = emptyList(),
+                citationsSheetTotalCount = article.citedByCount,
+                isLoadingCitations = true,
+                citationsErrorMessage = null
+            )
+        }
+        citationsJob = viewModelScope.launch {
+            val result = client.fetchCitations(article)
+            if (result.errorMessage == null) {
+                citationsCache[article.id] = result
+            }
+            _uiState.update { state ->
+                if (state.citationsSheetArticle?.id != article.id) return@update state
+                state.copy(
+                    citationsSheetItems = result.citations,
+                    citationsSheetTotalCount = maxOf(result.totalCount, article.citedByCount),
+                    isLoadingCitations = false,
+                    citationsErrorMessage = result.errorMessage
+                )
+            }
+        }
+    }
+
+    fun retryCitationsSheet() {
+        val article = _uiState.value.citationsSheetArticle ?: return
+        citationsCache.remove(article.id)
+        openCitationsSheet(article)
+    }
+
+    fun dismissCitationsSheet() {
+        citationsJob?.cancel()
+        _uiState.update {
+            it.copy(
+                citationsSheetArticle = null,
+                citationsSheetItems = emptyList(),
+                citationsSheetTotalCount = 0,
+                isLoadingCitations = false,
+                citationsErrorMessage = null
+            )
+        }
     }
 }

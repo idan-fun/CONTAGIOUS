@@ -1,6 +1,7 @@
 package com.contagious.app.data
 
 import com.contagious.app.model.Article
+import com.contagious.app.model.CitingArticle
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.ScientificJournal
@@ -35,6 +36,12 @@ data class FetchFeedProgress(
     val isOfflineSample: Boolean,
     val isLoadingMore: Boolean,
     val totalHits: Int = 0,
+    val errorMessage: String? = null
+)
+
+data class CitationsResult(
+    val citations: List<CitingArticle>,
+    val totalCount: Int = citations.size,
     val errorMessage: String? = null
 )
 
@@ -315,6 +322,86 @@ class EuropePmcClient(
         )
     }
 
+    suspend fun fetchCitations(
+        article: Article,
+        pageSize: Int = 25
+    ): CitationsResult = withContext(Dispatchers.IO) {
+        val (source, extId) = when {
+            !article.pmid.isNullOrBlank() -> "MED" to article.pmid.trim()
+            !article.pmcid.isNullOrBlank() -> "PMC" to article.pmcid.trim().uppercase()
+            else -> return@withContext CitationsResult(
+                citations = emptyList(),
+                totalCount = article.citedByCount,
+                errorMessage = "No PubMed or PMC ID available to look up citing articles."
+            )
+        }
+        val restBase = baseUrl.removeSuffix("/search").trimEnd('/')
+        val url = restBase.toHttpUrl().newBuilder()
+            .addPathSegment(source)
+            .addPathSegment(extId)
+            .addPathSegment("citations")
+            .addQueryParameter("format", "json")
+            .addQueryParameter("page", "1")
+            .addQueryParameter("pageSize", pageSize.coerceIn(1, 100).toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed)")
+            .build()
+
+        runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Europe PMC HTTP ${response.code}")
+                }
+                val body = response.body?.string().orEmpty()
+                parseCitationsJson(body)
+            }
+        }.getOrElse { err ->
+            CitationsResult(
+                citations = emptyList(),
+                totalCount = article.citedByCount,
+                errorMessage = err.message ?: "Unable to load citing articles"
+            )
+        }
+    }
+
+    internal fun parseCitationsJson(jsonText: String): CitationsResult {
+        if (jsonText.isBlank()) return CitationsResult(emptyList(), 0)
+        val parsed = json.decodeFromString<EpmcCitationsResponse>(jsonText)
+        val items = parsed.citationList?.citation.orEmpty().mapNotNull { dto ->
+            val title = cleanMarkup(dto.title).replace('\n', ' ').trim().trimEnd('.')
+            if (title.isBlank()) return@mapNotNull null
+            val source = dto.source?.trim()?.takeIf { it.isNotEmpty() } ?: "MED"
+            val id = dto.id?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val url = if (source.equals("MED", ignoreCase = true)) {
+                "https://pubmed.ncbi.nlm.nih.gov/$id/"
+            } else {
+                "https://europepmc.org/article/$source/$id"
+            }
+            CitingArticle(
+                id = "${source}_$id",
+                title = title,
+                authors = dto.authorString?.trim()?.trimEnd('.')?.ifBlank { "Authors unavailable" }
+                    ?: "Authors unavailable",
+                journal = dto.journalAbbreviation?.trim()?.ifBlank { "Published article" }
+                    ?: "Published article",
+                pubYear = dto.pubYear?.content?.trim().orEmpty(),
+                citedByCount = (dto.citedByCount ?: 0).coerceAtLeast(0),
+                url = url
+            )
+        }.sortedWith(
+            compareByDescending<CitingArticle> { it.pubYear }
+                .thenByDescending { it.citedByCount }
+                .thenBy { it.title }
+        )
+        return CitationsResult(
+            citations = items,
+            totalCount = maxOf(parsed.hitCount, items.size)
+        )
+    }
+
     private fun buildIssnClause(journals: List<ScientificJournal>): String {
         val issns = journals.flatMap { listOf(it.issn, it.eIssn) }.distinct()
         return "(" + issns.joinToString(" OR ") { "ISSN:\"$it\"" } + ")"
@@ -417,8 +504,19 @@ class EuropePmcClient(
         ) ?: return null
 
         val firstAuthor = extractFirstAuthor(item)
-        val firstAuthorOrcidUrl = extractFirstAuthorOrcidUrl(item)
-        val firstAuthorCountryCode = extractFirstAuthorCountryCode(item)
+        val firstAuthorOrcidUrl = extractAuthorOrcidUrl(item.authorList?.author?.firstOrNull())
+        val firstAuthorCountryCode = extractAuthorCountryCode(
+            author = item.authorList?.author?.firstOrNull(),
+            fallbackAffiliation = item.affiliation
+        )
+        val lastAuthorDto = item.authorList?.author?.takeIf { it.size >= 2 }?.lastOrNull()
+        val lastAuthor = extractLastAuthor(item, firstAuthor)
+        val lastAuthorOrcidUrl = if (lastAuthor != null) extractAuthorOrcidUrl(lastAuthorDto) else null
+        val lastAuthorCountryCode = if (lastAuthor != null) {
+            extractAuthorCountryCode(author = lastAuthorDto, fallbackAffiliation = null)
+        } else {
+            null
+        }
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
         val publicationType = extractEvidencePublicationType(item, cleanTitle)
         val rawAbstract = cleanMarkup(item.abstractText)
@@ -456,6 +554,9 @@ class EuropePmcClient(
             isOpenAccess = isOa,
             firstAuthorProfileUrl = firstAuthorOrcidUrl,
             firstAuthorCountryCode = firstAuthorCountryCode,
+            lastAuthor = lastAuthor,
+            lastAuthorProfileUrl = lastAuthorOrcidUrl,
+            lastAuthorCountryCode = lastAuthorCountryCode,
             citedByCount = citedByCount,
             publicationType = publicationType,
             keywords = keywords
@@ -554,32 +655,45 @@ class EuropePmcClient(
         }
     }
 
+    private fun extractAuthorName(author: EpmcAuthorDto?): String? {
+        if (author == null) return null
+        val combined = listOfNotNull(
+            author.firstName?.trim()?.takeIf { it.isNotEmpty() },
+            author.lastName?.trim()?.takeIf { it.isNotEmpty() }
+        ).joinToString(" ")
+        if (combined.isNotBlank()) return combined
+        if (!author.fullName.isNullOrBlank()) return author.fullName.trim()
+        if (!author.collectiveName.isNullOrBlank()) return author.collectiveName.trim()
+        return null
+    }
+
     private fun extractFirstAuthor(item: EpmcArticleDto): String {
-        val first = item.authorList?.author?.firstOrNull()
-        if (first != null) {
-            val combined = listOfNotNull(
-                first.firstName?.trim()?.takeIf { it.isNotEmpty() },
-                first.lastName?.trim()?.takeIf { it.isNotEmpty() }
-            ).joinToString(" ")
-            if (combined.isNotBlank()) return combined
-            if (!first.fullName.isNullOrBlank()) return first.fullName.trim()
-            if (!first.collectiveName.isNullOrBlank()) return first.collectiveName.trim()
-        }
+        extractAuthorName(item.authorList?.author?.firstOrNull())?.let { return it }
         val fromString = item.authorString?.split(",")?.firstOrNull()?.trim()?.trimEnd('.')
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
     }
 
-    private fun extractFirstAuthorCountryCode(item: EpmcArticleDto): String? {
-        val first = item.authorList?.author?.firstOrNull()
-        val rawAffiliation = first?.authorAffiliationDetailsList?.authorAffiliation?.firstOrNull()?.affiliation
+    private fun extractLastAuthor(item: EpmcArticleDto, firstAuthor: String): String? {
+        val authors = item.authorList?.author.orEmpty()
+        val candidate = if (authors.size >= 2) {
+            extractAuthorName(authors.last())
+        } else {
+            val parts = item.authorString?.split(",")?.map { it.trim().trimEnd('.') }?.filter { it.isNotEmpty() }.orEmpty()
+            if (parts.size >= 2) parts.last() else null
+        }
+        return candidate?.takeIf { !it.equals(firstAuthor.trim(), ignoreCase = true) }
+    }
+
+    private fun extractAuthorCountryCode(author: EpmcAuthorDto?, fallbackAffiliation: String?): String? {
+        val rawAffiliation = author?.authorAffiliationDetailsList?.authorAffiliation?.firstOrNull()?.affiliation
             ?.takeIf { it.isNotBlank() }
-            ?: first?.affiliation?.takeIf { it.isNotBlank() }
-            ?: item.affiliation?.takeIf { it.isNotBlank() }
+            ?: author?.affiliation?.takeIf { it.isNotBlank() }
+            ?: fallbackAffiliation?.takeIf { it.isNotBlank() }
         return CountryFlagColors.detectCountryCode(rawAffiliation)
     }
 
-    private fun extractFirstAuthorOrcidUrl(item: EpmcArticleDto): String? {
-        val authorId = item.authorList?.author?.firstOrNull()?.authorId ?: return null
+    private fun extractAuthorOrcidUrl(author: EpmcAuthorDto?): String? {
+        val authorId = author?.authorId ?: return null
         if (!authorId.type.equals("ORCID", ignoreCase = true)) return null
         val value = authorId.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return if (value.startsWith("http", ignoreCase = true)) value else "https://orcid.org/$value"
@@ -743,6 +857,28 @@ private data class EpmcFullTextUrlDto(
     val availabilityCode: String? = null,
     val documentStyle: String? = null,
     val url: String? = null
+)
+
+@Serializable
+private data class EpmcCitationsResponse(
+    val hitCount: Int = 0,
+    val citationList: EpmcCitationList? = null
+)
+
+@Serializable
+private data class EpmcCitationList(
+    val citation: List<EpmcCitationDto> = emptyList()
+)
+
+@Serializable
+private data class EpmcCitationDto(
+    val source: String? = null,
+    val id: String? = null,
+    val title: String? = null,
+    val authorString: String? = null,
+    val journalAbbreviation: String? = null,
+    val pubYear: kotlinx.serialization.json.JsonPrimitive? = null,
+    val citedByCount: Int? = null
 )
 
 object OfflineSampleData {

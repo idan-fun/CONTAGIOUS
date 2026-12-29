@@ -198,6 +198,14 @@ private fun ContagiousApp(
                 onOpenAuthorProfile = { article ->
                     openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
                 },
+                onOpenLastAuthorProfile = { article ->
+                    FeedEngine.resolveLastAuthorProfileUrl(article)?.let { url ->
+                        openExternalLink(url, article.lastAuthor ?: article.firstAuthor)
+                    }
+                },
+                onOpenCitations = { article ->
+                    viewModel.openCitationsSheet(article)
+                },
                 onSaveArticle = { article ->
                     viewModel.saveArticle(article)
                     scope.launch {
@@ -240,6 +248,14 @@ private fun ContagiousApp(
                 },
                 onOpenAuthorProfile = { article ->
                     openExternalLink(FeedEngine.resolveAuthorProfileUrl(article), article.firstAuthor)
+                },
+                onOpenLastAuthorProfile = { article ->
+                    FeedEngine.resolveLastAuthorProfileUrl(article)?.let { url ->
+                        openExternalLink(url, article.lastAuthor ?: article.firstAuthor)
+                    }
+                },
+                onOpenCitations = { article ->
+                    viewModel.openCitationsSheet(article)
                 },
                 onReturnToFeed = { article ->
                     viewModel.returnSavedArticleToFeed(article)
@@ -307,5 +323,20 @@ private fun ContagiousApp(
                 modifier = Modifier.padding(innerPadding)
             )
         }
+    }
+
+    uiState.citationsSheetArticle?.let { citedArticle ->
+        com.contagious.app.ui.components.CitationsBottomSheet(
+            article = citedArticle,
+            citations = uiState.citationsSheetItems,
+            totalCount = uiState.citationsSheetTotalCount,
+            isLoading = uiState.isLoadingCitations,
+            errorMessage = uiState.citationsErrorMessage,
+            onOpenCitingArticle = { citing ->
+                openExternalLink(citing.url, citing.title)
+            },
+            onRetry = { viewModel.retryCitationsSheet() },
+            onDismiss = { viewModel.dismissCitationsSheet() }
+        )
     }
 }
