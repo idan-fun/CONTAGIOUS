@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,9 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -77,6 +80,7 @@ fun ArticleCard(
     onOpenAuthorProfile: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     canScrollToTop: Boolean = true,
+    hasNewArticlesAbove: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val journal = ContagiousCatalog.journalById(article.journalId)
@@ -495,27 +499,54 @@ fun ArticleCard(
                 }
 
                 // Compact utility action: Return to top of list (Material 3 40dp visual / 48dp touch target)
-                OutlinedIconButton(
-                    onClick = onScrollToTop,
-                    enabled = canScrollToTop,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (canScrollToTop) ContagiousColors.SurfaceBorder else ContagiousColors.SurfaceBorder.copy(alpha = 0.45f)
-                    ),
-                    colors = IconButtonDefaults.outlinedIconButtonColors(
-                        containerColor = ContagiousColors.SurfaceElevated,
-                        contentColor = ContagiousColors.TextSecondary,
-                        disabledContainerColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.4f),
-                        disabledContentColor = ContagiousColors.TextMuted.copy(alpha = 0.4f)
-                    ),
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VerticalAlignTop,
-                        contentDescription = "Return to top of feed",
-                        modifier = Modifier.size(18.dp)
-                    )
+                Box(modifier = Modifier.size(40.dp)) {
+                    OutlinedIconButton(
+                        onClick = onScrollToTop,
+                        enabled = canScrollToTop,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                hasNewArticlesAbove && canScrollToTop -> ContagiousColors.Emerald
+                                canScrollToTop -> ContagiousColors.SurfaceBorder
+                                else -> ContagiousColors.SurfaceBorder.copy(alpha = 0.45f)
+                            }
+                        ),
+                        colors = IconButtonDefaults.outlinedIconButtonColors(
+                            containerColor = if (hasNewArticlesAbove && canScrollToTop) {
+                                Color(0xFF0A3A2B)
+                            } else {
+                                ContagiousColors.SurfaceElevated
+                            },
+                            contentColor = if (hasNewArticlesAbove && canScrollToTop) {
+                                ContagiousColors.Emerald
+                            } else {
+                                ContagiousColors.TextSecondary
+                            },
+                            disabledContainerColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.4f),
+                            disabledContentColor = ContagiousColors.TextMuted.copy(alpha = 0.4f)
+                        ),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerticalAlignTop,
+                            contentDescription = if (hasNewArticlesAbove) {
+                                "New articles above — return to top of feed"
+                            } else {
+                                "Return to top of feed"
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    if (hasNewArticlesAbove && canScrollToTop) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = (-2).dp)
+                                .size(8.dp)
+                                .background(ContagiousColors.Emerald, CircleShape)
+                        )
+                    }
                 }
             }
         }
