@@ -1774,6 +1774,16 @@ class ContagiousFeedTest {
         assertEquals("infectious_diseases_watchlist_digest", idConfig.notificationChannelId)
         assertEquals("CONTAGIOUS Watchlist Digest", idConfig.notificationChannelName)
     }
+
+    @Test
+    fun `detectCountryCode maps New South Wales to AU and Wales to GB-WLS`() {
+        val resolver = com.contagious.app.ui.components.CountryFlagColors
+        assertEquals("AU", resolver.detectCountryCode("University of New South Wales, Sydney, Australia"))
+        assertEquals("AU", resolver.detectCountryCode("Kirby Institute, University of New South Wales"))
+        assertEquals("AU", resolver.detectCountryCode("NSW Health Pathology, Randwick"))
+        assertEquals("GB-WLS", resolver.detectCountryCode("Cardiff University, Wales, United Kingdom"))
+        assertEquals("GB-WLS", resolver.detectCountryCode("Public Health Wales, Swansea"))
+    }
 }
 
 
