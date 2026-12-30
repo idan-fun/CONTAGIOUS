@@ -438,12 +438,34 @@ class EuropePmcClient(
                 isNameSearchFallback = true
             )
         }
-        val query = if (cleanOrcid != null) {
-            "AUTHORID:\"$cleanOrcid\""
-        } else {
-            "AUTH:\"$cleanName\""
+        if (cleanOrcid != null) {
+            val orcidResult = executeAuthorPapersQuery(
+                query = "AUTHORID:\"$cleanOrcid\"",
+                article = article,
+                isNameFallback = false,
+                pageSize = pageSize
+            )
+            if (orcidResult.papers.isNotEmpty() || orcidResult.errorMessage != null) {
+                return@withContext orcidResult
+            }
+            if (cleanName.isBlank() || cleanName.equals("Research Consortium", ignoreCase = true)) {
+                return@withContext orcidResult
+            }
         }
-        val isNameFallback = cleanOrcid == null
+        executeAuthorPapersQuery(
+            query = "AUTH:\"$cleanName\"",
+            article = article,
+            isNameFallback = true,
+            pageSize = pageSize
+        )
+    }
+
+    private fun executeAuthorPapersQuery(
+        query: String,
+        article: Article,
+        isNameFallback: Boolean,
+        pageSize: Int
+    ): AuthorPapersResult {
         val url = baseUrl.toHttpUrl().newBuilder()
             .addQueryParameter("query", query)
             .addQueryParameter("resultType", "lite")
@@ -457,7 +479,7 @@ class EuropePmcClient(
             .header("User-Agent", USER_AGENT)
             .build()
 
-        runCatching {
+        return runCatching {
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw IllegalStateException("Europe PMC HTTP ${response.code}")
