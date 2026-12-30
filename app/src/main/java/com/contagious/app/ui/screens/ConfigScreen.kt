@@ -134,6 +134,7 @@ fun ConfigScreen(
     onSetMaxDays: (Int) -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetOnlyWithAbstract: (Boolean) -> Unit,
+    onSetHideLettersAndEditorials: (Boolean) -> Unit = {},
     onSetThemeMode: (ThemeMode) -> Unit,
     onRestoreRemoved: () -> Unit,
     onApplyAndBack: () -> Unit,
@@ -393,11 +394,11 @@ fun ConfigScreen(
                 }
             }
 
-            // 3. Abstract & Summary Filter (single TalkBack switch target)
+            // 3. Content Filters (single TalkBack switch target per row)
             item(key = "only_with_abstract") {
                 SectionCard(
-                    title = "Abstract Filter",
-                    subtitle = "Hide letters, commentaries & advance notices with no published abstract or excerpt"
+                    title = "Content Filters",
+                    subtitle = "Focus your feed on full original research, trials, reviews & guidelines"
                 ) {
                     Row(
                         modifier = Modifier
@@ -412,16 +413,64 @@ fun ConfigScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Only show articles with abstract or summary",
-                            color = ContagiousColors.TextPrimary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Only show articles with abstract or summary",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Hides advance notices & items with no published abstract or excerpt",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Switch(
                             checked = config.onlyWithAbstract,
+                            onCheckedChange = null,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ContagiousColors.OnEmerald,
+                                checkedTrackColor = ContagiousColors.Emerald,
+                                uncheckedThumbColor = ContagiousColors.TextMuted,
+                                uncheckedTrackColor = ContagiousColors.SurfaceElevated,
+                                uncheckedBorderColor = ContagiousColors.SurfaceBorder
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = config.hideLettersAndEditorials,
+                                role = Role.Switch,
+                                onValueChange = onSetHideLettersAndEditorials
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hide letters & editorials",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Excludes letters to the editor, replies, comments & editorial pieces",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = config.hideLettersAndEditorials,
                             onCheckedChange = null,
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = ContagiousColors.OnEmerald,

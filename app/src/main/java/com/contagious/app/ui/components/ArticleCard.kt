@@ -129,8 +129,10 @@ fun SwipeableArticleCard(
     onShare: ((Article) -> Unit)? = null,
     onFilterByJournal: ((String) -> Unit)? = null,
     onFilterByCategory: ((String) -> Unit)? = null,
+    onFilterByPublicationType: ((String) -> Unit)? = null,
     activeJournalFilterId: String? = null,
     activeCategoryFilterId: String? = null,
+    activePublicationTypeFilter: String? = null,
     matchedWatchlistKeywords: List<String> = emptyList(),
     onToggleWatchlistFilter: (() -> Unit)? = null,
     savedNote: String? = null,
@@ -304,8 +306,10 @@ fun SwipeableArticleCard(
             onShare = onShare,
             onFilterByJournal = onFilterByJournal,
             onFilterByCategory = onFilterByCategory,
+            onFilterByPublicationType = onFilterByPublicationType,
             activeJournalFilterId = activeJournalFilterId,
             activeCategoryFilterId = activeCategoryFilterId,
+            activePublicationTypeFilter = activePublicationTypeFilter,
             matchedWatchlistKeywords = matchedWatchlistKeywords,
             onToggleWatchlistFilter = onToggleWatchlistFilter,
             savedNote = savedNote,
@@ -328,8 +332,10 @@ fun ArticleCard(
     onShare: ((Article) -> Unit)? = null,
     onFilterByJournal: ((String) -> Unit)? = null,
     onFilterByCategory: ((String) -> Unit)? = null,
+    onFilterByPublicationType: ((String) -> Unit)? = null,
     activeJournalFilterId: String? = null,
     activeCategoryFilterId: String? = null,
+    activePublicationTypeFilter: String? = null,
     matchedWatchlistKeywords: List<String> = emptyList(),
     onToggleWatchlistFilter: (() -> Unit)? = null,
     savedNote: String? = null,
@@ -407,14 +413,38 @@ fun ArticleCard(
                         val pubType = article.publicationType?.trim()
                         if (FeedEngine.isHighSignalPublicationType(pubType) && pubType != null) {
                             val (badgeBg, badgeFg) = evidenceBadgeColors(pubType, isDark)
+                            val isPubTypeFiltered = activePublicationTypeFilter != null &&
+                                activePublicationTypeFilter.equals(pubType, ignoreCase = true)
                             Surface(
-                                color = badgeBg,
+                                color = if (isPubTypeFiltered) badgeFg else badgeBg,
                                 shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, badgeFg.copy(alpha = 0.45f))
+                                border = BorderStroke(
+                                    width = if (isPubTypeFiltered) 1.5.dp else 1.dp,
+                                    color = if (isPubTypeFiltered) badgeFg else badgeFg.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .then(
+                                        if (onFilterByPublicationType != null) {
+                                            Modifier
+                                                .semantics {
+                                                    contentDescription = "Filter feed by study type $pubType"
+                                                }
+                                                .clickable(role = Role.Button) {
+                                                    onFilterByPublicationType(pubType)
+                                                }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 Text(
                                     text = pubType,
-                                    color = badgeFg,
+                                    color = if (isPubTypeFiltered) {
+                                        if (isDark) Color(0xFF0A0F14) else Color.White
+                                    } else {
+                                        badgeFg
+                                    },
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
@@ -982,7 +1012,7 @@ fun buildFormattedAbstract(
     }
 }
 
-private fun evidenceBadgeColors(pubType: String, isDark: Boolean): Pair<Color, Color> = if (isDark) {
+internal fun evidenceBadgeColors(pubType: String, isDark: Boolean): Pair<Color, Color> = if (isDark) {
     when (pubType) {
         "META", "SYS REV" -> Color(0xFF2B1D4A) to Color(0xFFC4B5FD)
         "RCT" -> Color(0xFF0A3A2B) to Color(0xFF34D399)

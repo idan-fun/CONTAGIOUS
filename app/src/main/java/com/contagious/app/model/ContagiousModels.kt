@@ -117,6 +117,7 @@ data class FeedConfig(
     val savedArticleIds: Set<String> = emptySet(),
     val fontScale: Float = DEFAULT_FONT_SCALE,
     val onlyWithAbstract: Boolean = false,
+    val hideLettersAndEditorials: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val watchlistKeywords: List<String> = emptyList()
 ) {
@@ -226,11 +227,13 @@ object FeedEngine {
         today: LocalDate = LocalDate.now(),
         quickJournalId: String? = null,
         quickCategoryId: String? = null,
+        quickPublicationType: String? = null,
         onlyWatchlistMatches: Boolean = false
     ): List<Article> {
         val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
         val oldestAllowedDate = today.minusDays(maxDays.toLong())
         val normalizedSearch = searchQuery.trim().lowercase()
+        val normalizedQuickPubType = quickPublicationType?.trim()?.takeIf { it.isNotEmpty() }
 
         val filtered = articles.asSequence()
             .filter { it.id !in config.removedArticleIds }
@@ -238,6 +241,11 @@ object FeedEngine {
             .filter {
                 !config.onlyWithAbstract ||
                     (it.description.isNotBlank() && !it.description.trimStart().startsWith("Recently published in "))
+            }
+            .filter { article ->
+                !config.hideLettersAndEditorials ||
+                    normalizedQuickPubType != null ||
+                    !isLetterOrEditorial(article.publicationType)
             }
             .filter {
                 if (!quickJournalId.isNullOrBlank()) {
@@ -253,6 +261,10 @@ object FeedEngine {
                     config.selectedCategoryIds.isEmpty() ||
                         article.categoryIds.any { it in config.selectedCategoryIds }
                 }
+            }
+            .filter { article ->
+                normalizedQuickPubType == null ||
+                    article.publicationType?.trim().equals(normalizedQuickPubType, ignoreCase = true)
             }
             .filter { article ->
                 val date = article.publishedLocalDate() ?: return@filter true
@@ -524,6 +536,17 @@ object FeedEngine {
     fun isHighSignalPublicationType(pubType: String?): Boolean {
         val normalized = pubType?.trim()?.uppercase() ?: return false
         return normalized.isNotEmpty() && normalized != "ARTICLE"
+    }
+
+    private val LETTERS_AND_EDITORIALS_TYPES = setOf("LETTER", "EDITORIAL")
+
+    /**
+     * Returns true for letters, comments/correspondence, and editorials that users can optionally
+     * hide from their feed via Config.
+     */
+    fun isLetterOrEditorial(pubType: String?): Boolean {
+        val normalized = pubType?.trim()?.uppercase() ?: return false
+        return normalized in LETTERS_AND_EDITORIALS_TYPES
     }
 
     private val ABSTRACT_SECTION_HEADINGS = listOf(

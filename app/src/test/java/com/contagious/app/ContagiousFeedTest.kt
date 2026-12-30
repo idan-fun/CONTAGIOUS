@@ -1632,6 +1632,59 @@ class ContagiousFeedTest {
         assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(500f, 0))
         assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(Float.NaN, width))
     }
+
+    @Test
+    fun `quickPublicationType filters feed by study type and hideLettersAndEditorials excludes commentary`() {
+        val mixed = listOf(
+            sampleArticles[0].copy(id = "t_rct", publicationType = "RCT"),
+            sampleArticles[1].copy(id = "t_meta", publicationType = "META"),
+            sampleArticles[0].copy(id = "t_guide", publicationType = "GUIDE"),
+            sampleArticles[1].copy(id = "t_letter", publicationType = "LETTER"),
+            sampleArticles[0].copy(id = "t_editorial", publicationType = "EDITORIAL"),
+            sampleArticles[1].copy(id = "t_article", publicationType = "ARTICLE")
+        )
+
+        val baseConfig = FeedConfig(
+            selectedCategoryIds = emptySet(),
+            selectedJournalIds = emptySet(),
+            maxDaysToKeep = 30
+        )
+
+        // Tap-to-filter by study type (case-insensitive)
+        val rctOnly = FeedEngine.processFeed(
+            articles = mixed,
+            config = baseConfig,
+            quickPublicationType = "rct",
+            today = today
+        )
+        assertEquals(listOf("t_rct"), rctOnly.map { it.id })
+
+        val metaOnly = FeedEngine.processFeed(
+            articles = mixed,
+            config = baseConfig,
+            quickPublicationType = "META",
+            today = today
+        )
+        assertEquals(listOf("t_meta"), metaOnly.map { it.id })
+
+        // Hide letters & editorials excludes LETTER and EDITORIAL while keeping evidence/research articles
+        assertTrue(FeedEngine.isLetterOrEditorial("LETTER"))
+        assertTrue(FeedEngine.isLetterOrEditorial("editorial"))
+        assertFalse(FeedEngine.isLetterOrEditorial("RCT"))
+        assertFalse(FeedEngine.isLetterOrEditorial("GUIDE"))
+        assertFalse(FeedEngine.isLetterOrEditorial("ARTICLE"))
+
+        val hideConfig = baseConfig.copy(hideLettersAndEditorials = true)
+        val withoutCommentary = FeedEngine.processFeed(
+            articles = mixed,
+            config = hideConfig,
+            today = today
+        )
+        assertEquals(
+            setOf("t_rct", "t_meta", "t_guide", "t_article"),
+            withoutCommentary.map { it.id }.toSet()
+        )
+    }
 }
 
 
