@@ -548,10 +548,10 @@ fun ConfigScreen(
                 }
             }
 
-            // 5. Collapsible Infectious Diseases Categories
+            // 5. Collapsible Specialty Topics
             item(key = "categories") {
                 CollapsibleSectionCard(
-                    title = "Infectious Diseases Topics",
+                    title = com.contagious.app.specialty.ActiveSpecialty.current.topicsSectionTitle,
                     subtitle = "Select specialties to follow (empty includes all)",
                     badgeText = categorySummary,
                     expanded = categoriesExpanded,
@@ -628,7 +628,7 @@ fun ConfigScreen(
             item(key = "journals") {
                 CollapsibleSectionCard(
                     title = "Leading Journals",
-                    subtitle = "Select specific infectious diseases & high-impact medical journals",
+                    subtitle = "Select specific ${com.contagious.app.specialty.ActiveSpecialty.current.disciplineName.lowercase()} & high-impact medical journals",
                     badgeText = journalSummary,
                     expanded = journalsExpanded,
                     onToggleExpanded = { journalsExpanded = !journalsExpanded }
@@ -871,8 +871,9 @@ fun ConfigScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
+                        val specialty = com.contagious.app.specialty.ActiveSpecialty.current
                         Text(
-                            text = "CONTAGIOUS is 100% free with zero ads and zero locked features. If it helps you keep up with infectious diseases science, you can optionally support development via PayPal.Me.",
+                            text = specialty.supportMessage,
                             color = ContagiousColors.OnTeaGoldSurface,
                             fontSize = 13.sp,
                             lineHeight = 19.sp
@@ -893,7 +894,7 @@ fun ConfigScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Buy Me a Tea (paypal.me/IdanDrinksTea)",
+                                text = specialty.supportButtonLabel,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.5.sp
                             )

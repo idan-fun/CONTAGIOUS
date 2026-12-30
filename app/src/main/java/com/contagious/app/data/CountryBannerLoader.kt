@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.contagious.app.specialty.ActiveSpecialty
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -14,10 +15,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 object CountryBannerLoader {
-    private val BASE_URLS = listOf(
-        "https://idan-fun.github.io/CONTAGIOUS/assets/banners",
-        "https://raw.githubusercontent.com/idan-fun/CONTAGIOUS/main/docs/assets/banners"
-    )
     private const val DISK_CACHE_TTL_MS = 7L * 24L * 60L * 60L * 1000L
     private const val MISSING_TTL_MS = 2L * 60L * 1000L
 
@@ -40,6 +37,7 @@ object CountryBannerLoader {
             return null
         }
 
+        val specialty = ActiveSpecialty.current
         return withContext(Dispatchers.IO) {
             val cacheDir = File(context.cacheDir, "country_banners").apply { mkdirs() }
             val cacheFile = File(cacheDir, "$cc.jpg")
@@ -52,10 +50,10 @@ object CountryBannerLoader {
             }
 
             var sawNotFound = false
-            for (baseUrl in BASE_URLS) {
+            for (baseUrl in specialty.countryBannerBaseUrls) {
                 val req = Request.Builder()
                     .url("$baseUrl/$cc.jpg")
-                    .header("User-Agent", "CONTAGIOUS-Android/1.0")
+                    .header("User-Agent", specialty.userAgent)
                     .build()
                 val fetched = runCatching {
                     httpClient.newCall(req).execute().use { resp ->

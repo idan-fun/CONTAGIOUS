@@ -14,6 +14,7 @@ import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.SortOption
 import com.contagious.app.model.ThemeMode
+import com.contagious.app.specialty.ActiveSpecialty
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -21,7 +22,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private val Context.contagiousDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "contagious_prefs"
+    name = ActiveSpecialty.current.preferencesStoreName
 )
 
 class PreferencesRepository(private val context: Context) {

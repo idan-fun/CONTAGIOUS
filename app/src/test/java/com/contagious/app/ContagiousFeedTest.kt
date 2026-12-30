@@ -1381,5 +1381,127 @@ class ContagiousFeedTest {
         )
         assertEquals(2, pickedAfterDivider)
     }
+
+    @Test
+    fun `swapping ActiveSpecialty isolates catalog, classification, share header, and Europe PMC queries`() = runTest {
+        val original = com.contagious.app.specialty.ActiveSpecialty.current
+        val recordedQueries = mutableListOf<String>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                recordedQueries.add(request.requestUrl?.queryParameter("query").orEmpty())
+                return MockResponse().setResponseCode(200).setBody("""{"hitCount":0,"resultList":{"result":[]}}""")
+            }
+        }
+        server.start()
+
+        val pediatricsConfig = object : com.contagious.app.specialty.SpecialtyConfig {
+            override val id = "pediatrics"
+            override val appName = "PEDIATRIX"
+            override val disciplineName = "Pediatrics"
+            override val topicsSectionTitle = "Pediatrics Topics"
+            override val shareSavedSubject = "PEDIATRIX — Saved Articles"
+            override val shareSavedHeaderPrefix = "PEDIATRIX — Saved Pediatrics Articles"
+            override val supportMessage = "Free pediatrics reader."
+            override val supportButtonLabel = "Support"
+            override val supportUrl = "https://example.org"
+            override val preferencesStoreName = "pediatrix_prefs"
+            override val userAgent = "PEDIATRIX-Android/1.0"
+            override val politePoolMailto = "pediatrix@example.org"
+            override val defaultBannerResId = com.contagious.app.R.drawable.contagious_top_banner
+            override val bannerContentDescription = "PEDIATRIX — Pediatrics Research"
+            override val countryBannerBaseUrls = emptyList<String>()
+            override val fallbackCategoryId = "general_peds"
+            override val generalMedicineScopeQuery = "(pediatric OR neonatal OR child)"
+            override val journalRssFeeds = emptyMap<String, List<String>>()
+            override val categories = listOf(
+                com.contagious.app.model.DiseaseCategory(
+                    id = "neonatology",
+                    name = "Neonatology",
+                    shortName = "NICU",
+                    description = "Preterm and neonatal care",
+                    queryTerms = listOf("neonatal", "preterm"),
+                    matchKeywords = listOf("neonate", "neonatal", "preterm", "nicu")
+                ),
+                com.contagious.app.model.DiseaseCategory(
+                    id = "general_peds",
+                    name = "General Pediatrics",
+                    shortName = "General",
+                    description = "General child health",
+                    queryTerms = listOf("pediatric"),
+                    matchKeywords = listOf("pediatric", "child")
+                )
+            )
+            override val journals = listOf(
+                com.contagious.app.model.ScientificJournal(
+                    id = "pediatrics_aap",
+                    name = "Pediatrics",
+                    shortCode = "PEDS",
+                    mastheadSubtitle = "AAP",
+                    publisher = "AAP",
+                    issn = "0031-4005",
+                    eIssn = "1098-4275",
+                    impactFactor = 6.2,
+                    isGeneralMedicine = false,
+                    isOpenAccess = false,
+                    primaryColorHex = 0xFF004B87,
+                    accentColorHex = 0xFF38BDF8
+                ),
+                com.contagious.app.model.ScientificJournal(
+                    id = "nejm",
+                    name = "New England Journal of Medicine",
+                    shortCode = "NEJM",
+                    mastheadSubtitle = "N ENGL J MED",
+                    publisher = "MMS",
+                    issn = "0028-4793",
+                    eIssn = "1533-4406",
+                    impactFactor = 96.2,
+                    isGeneralMedicine = true,
+                    isOpenAccess = false,
+                    primaryColorHex = 0xFF8C1D40,
+                    accentColorHex = 0xFFF3D03E
+                )
+            )
+            override fun buildOfflineSampleArticles(today: LocalDate): List<Article> = listOf(
+                sampleArticles[0].copy(
+                    id = "peds_sample_1",
+                    title = "Preterm NICU Oxygenation Trial",
+                    journalId = "pediatrics_aap",
+                    journalName = "Pediatrics",
+                    categoryIds = listOf("neonatology")
+                )
+            )
+        }
+
+        try {
+            com.contagious.app.specialty.ActiveSpecialty.current = pediatricsConfig
+
+            assertEquals(listOf("neonatology", "general_peds"), ContagiousCatalog.categories.map { it.id })
+            assertEquals("Pediatrics", ContagiousCatalog.matchJournal("0031-4005", null, null)?.name)
+            assertEquals(listOf("neonatology"), ContagiousCatalog.classifyCategories("Preterm NICU outcomes", ""))
+            assertEquals(listOf("general_peds"), ContagiousCatalog.classifyCategories("Unrelated title", ""))
+
+            val samples = com.contagious.app.data.OfflineSampleData.buildSampleArticles(today)
+            assertEquals(listOf("peds_sample_1"), samples.map { it.id })
+
+            val shareText = FeedEngine.buildSavedArticlesShareText(samples, today)
+            assertTrue(shareText.startsWith("PEDIATRIX — Saved Pediatrics Articles ($today)"))
+
+            val client = EuropePmcClient(baseUrl = server.url("/europepmc/webservices/rest/search").toString())
+            client.fetchRecentArticles(
+                config = FeedConfig(
+                    selectedCategoryIds = ContagiousCatalog.defaultCategoryIds,
+                    selectedJournalIds = ContagiousCatalog.defaultJournalIds,
+                    maxDaysToKeep = 7
+                ),
+                today = today
+            )
+            assertTrue(recordedQueries.any { it.contains("(pediatric OR neonatal OR child)") })
+            assertFalse(recordedQueries.any { it.contains("carbapenem") || it.contains("mpox") })
+        } finally {
+            com.contagious.app.specialty.ActiveSpecialty.current = original
+            server.shutdown()
+        }
+    }
 }
 
