@@ -13,8 +13,8 @@ android {
         applicationId = "com.contagious.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 49
-        versionName = "1.1.46"
+        versionCode = 50
+        versionName = "1.1.47"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
