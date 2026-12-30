@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.Article
+import com.contagious.app.model.FeedConfig
+import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
 import com.contagious.app.ui.components.FloatingBackToTopButton
@@ -71,6 +73,7 @@ fun SavedScreen(
     onOpenAuthorProfile: (Article) -> Unit,
     onOpenCitations: (Article) -> Unit = {},
     onShareArticle: (Article) -> Unit = {},
+    onUpdateArticleNote: (articleId: String, note: String) -> Unit = { _, _ -> },
     onReturnToFeed: (Article) -> Unit,
     onRemoveSaved: (Article) -> Unit,
     onShareSavedArticles: (List<Article>) -> Unit,
@@ -84,6 +87,7 @@ fun SavedScreen(
     val totalSavedCount = uiState.totalSavedCount
     val coroutineScope = rememberCoroutineScope()
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+    var editingNoteArticle by remember { mutableStateOf<Article?>(null) }
 
     val isScrolledFromTop by remember(listState) {
         derivedStateOf {
@@ -397,6 +401,9 @@ fun SavedScreen(
                             items = savedArticles,
                             key = { article -> article.id }
                         ) { article ->
+                            val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
+                                FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
+                            }
                             SwipeableArticleCard(
                                 article = article,
                                 onOpenFullText = onOpenFullText,
@@ -406,6 +413,9 @@ fun SavedScreen(
                                 onShare = onShareArticle,
                                 onSave = null,
                                 onReturnToFeed = onReturnToFeed,
+                                matchedWatchlistKeywords = matchedWatchlist,
+                                savedNote = uiState.savedArticleNotes[article.id],
+                                onEditNote = { editingNoteArticle = it },
                                 fontScale = config.fontScale,
                                 modifier = Modifier.animateItem()
                             )
@@ -422,5 +432,107 @@ fun SavedScreen(
                 )
             }
         }
+    }
+
+    editingNoteArticle?.let { target ->
+        val existingNote = uiState.savedArticleNotes[target.id].orEmpty()
+        var draftNote by remember(target.id) { mutableStateOf(existingNote) }
+        AlertDialog(
+            onDismissRequest = { editingNoteArticle = null },
+            containerColor = ContagiousColors.Surface,
+            titleContentColor = ContagiousColors.TextPrimary,
+            textContentColor = ContagiousColors.TextSecondary,
+            title = {
+                Text(
+                    text = if (existingNote.isBlank()) "Add personal note" else "Edit note",
+                    fontWeight = FontWeight.ExtraBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = target.title,
+                        color = ContagiousColors.TextMuted,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    OutlinedTextField(
+                        value = draftNote,
+                        onValueChange = { next ->
+                            if (next.length <= FeedConfig.MAX_SAVED_NOTE_LENGTH) {
+                                draftNote = next
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = "e.g. For Thursday journal club…",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 13.sp
+                            )
+                        },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ContagiousColors.SurfaceElevated,
+                            unfocusedContainerColor = ContagiousColors.SurfaceElevated,
+                            focusedBorderColor = ContagiousColors.Sky,
+                            unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                            focusedTextColor = ContagiousColors.TextPrimary,
+                            unfocusedTextColor = ContagiousColors.TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (existingNote.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    onUpdateArticleNote(target.id, "")
+                                    editingNoteArticle = null
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Delete note",
+                                    color = ContagiousColors.Crimson,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+                        Text(
+                            text = "${draftNote.length}/${FeedConfig.MAX_SAVED_NOTE_LENGTH}",
+                            color = ContagiousColors.TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateArticleNote(target.id, draftNote)
+                        editingNoteArticle = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ContagiousColors.Sky,
+                        contentColor = ContagiousColors.OnSky
+                    )
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNoteArticle = null }) {
+                    Text("Cancel", color = ContagiousColors.TextMuted)
+                }
+            }
+        )
     }
 }

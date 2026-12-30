@@ -225,7 +225,8 @@ private fun ContagiousApp(
     val hasActiveFeedFilter = currentTab == AppTab.FEED && (
         uiState.searchQuery.isNotBlank() ||
             uiState.quickJournalFilterId != null ||
-            uiState.quickCategoryFilterId != null
+            uiState.quickCategoryFilterId != null ||
+            uiState.isWatchlistFilterActive
         )
     val hasActiveSavedSearch = currentTab == AppTab.SAVED && uiState.savedSearchQuery.isNotBlank()
     BackHandler(enabled = currentTab != AppTab.FEED || hasActiveFeedFilter) {
@@ -237,7 +238,9 @@ private fun ContagiousApp(
             }
             currentTab == AppTab.SAVED -> currentTab = AppTab.FEED
             uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
-            uiState.quickJournalFilterId != null || uiState.quickCategoryFilterId != null -> viewModel.clearQuickFilters()
+            uiState.quickJournalFilterId != null ||
+                uiState.quickCategoryFilterId != null ||
+                uiState.isWatchlistFilterActive -> viewModel.clearQuickFilters()
         }
     }
 
@@ -351,6 +354,7 @@ private fun ContagiousApp(
                 },
                 onToggleQuickJournal = { viewModel.toggleQuickJournalFilter(it) },
                 onToggleQuickCategory = { viewModel.toggleQuickCategoryFilter(it) },
+                onToggleWatchlistFilter = { viewModel.toggleWatchlistFilter() },
                 onClearQuickFilters = { viewModel.clearQuickFilters() },
                 onRestoreRemoved = { viewModel.restoreAllRemovedArticles() },
                 onAppResumed = viewModel::onAppResumed,
@@ -374,6 +378,9 @@ private fun ContagiousApp(
                     viewModel.openCitationsSheet(article)
                 },
                 onShareArticle = ::shareArticle,
+                onUpdateArticleNote = { articleId, note ->
+                    viewModel.updateSavedArticleNote(articleId, note)
+                },
                 onReturnToFeed = { article ->
                     viewModel.returnSavedArticleToFeed(article)
                     showActionSnackbar(
@@ -421,6 +428,9 @@ private fun ContagiousApp(
                 onSelectAllJournals = { viewModel.selectAllJournals() },
                 onSelectHighImpactJournals = { viewModel.selectHighImpactJournals() },
                 onClearJournals = { viewModel.clearAllJournals() },
+                onAddWatchlistKeyword = { viewModel.addWatchlistKeyword(it) },
+                onRemoveWatchlistKeyword = { viewModel.removeWatchlistKeyword(it) },
+                onClearWatchlistKeywords = { viewModel.clearWatchlistKeywords() },
                 onSetMaxDays = { viewModel.setMaxDaysToKeep(it) },
                 onSetFontScale = { viewModel.setFontScale(it) },
                 onSetOnlyWithAbstract = { viewModel.setOnlyWithAbstract(it) },

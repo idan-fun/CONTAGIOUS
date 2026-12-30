@@ -1510,5 +1510,109 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `ArticleFileStore persists cached articles, saved articles, and saved notes atomically`() = runTest {
+        val tempDir = kotlin.io.path.createTempDirectory("contagious_file_store_test").toFile()
+        try {
+            val store = com.contagious.app.data.ArticleFileStore(tempDir)
+            assertFalse(store.hasCachedArticlesFile())
+            assertFalse(store.hasSavedArticlesFile())
+            assertTrue(store.readCachedArticles().isEmpty())
+            assertTrue(store.readSavedArticles().isEmpty())
+            assertTrue(store.readSavedNotes().isEmpty())
+
+            // Cached articles respect maxRetained and clean up temp files
+            store.writeCachedArticles(sampleArticles, maxRetained = 2)
+            assertTrue(store.hasCachedArticlesFile())
+            assertEquals(listOf("a1", "a2"), store.readCachedArticles().map { it.id })
+            assertFalse(java.io.File(tempDir, "cached_articles.json.tmp").exists())
+
+            // Saved articles atomic update
+            val saved = store.updateSavedArticles { listOf(sampleArticles[0]) + it }
+            assertTrue(store.hasSavedArticlesFile())
+            assertEquals(listOf("a1"), saved.map { it.id })
+            assertEquals(listOf("a1"), store.readSavedArticles().map { it.id })
+
+            // Saved notes add, update, and delete
+            store.updateSavedNotes { it + ("a1" to "Discuss at Friday ID conference") }
+            assertEquals(mapOf("a1" to "Discuss at Friday ID conference"), store.readSavedNotes())
+
+            store.updateSavedNotes { it - "a1" }
+            assertTrue(store.readSavedNotes().isEmpty())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `watchlist keyword matching scans title, abstract, tldr, and keywords and filters feed`() {
+        val watchlist = listOf("Klebsiella", "mRNA", "lenacapavir", "carbapenemase")
+        val tldrArticle = sampleArticles[1].copy(
+            id = "a_tldr",
+            title = "Twice-Yearly HIV Prevention Study",
+            description = "Multicenter clinical trial in high-risk cohorts.",
+            tldr = "Twice-yearly lenacapavir achieved near-complete HIV protection."
+        )
+        val kwArticle = sampleArticles[0].copy(
+            id = "a_kw",
+            title = "Hospital Outbreak Report",
+            description = "Genomic investigation of ward transmission.",
+            keywords = listOf("carbapenemase", "stewardship")
+        )
+
+        assertEquals(
+            listOf("Klebsiella", "carbapenemase"),
+            FeedEngine.findMatchedWatchlistKeywords(sampleArticles[0], watchlist)
+        )
+        assertEquals(
+            listOf("lenacapavir"),
+            FeedEngine.findMatchedWatchlistKeywords(tldrArticle, watchlist)
+        )
+        assertEquals(
+            listOf("carbapenemase"),
+            FeedEngine.findMatchedWatchlistKeywords(kwArticle, watchlist)
+        )
+
+        val config = FeedConfig(
+            selectedCategoryIds = emptySet(),
+            selectedJournalIds = emptySet(),
+            maxDaysToKeep = 30,
+            watchlistKeywords = listOf("lenacapavir", "Klebsiella")
+        )
+        val allArticles = listOf(sampleArticles[0], sampleArticles[1], tldrArticle)
+
+        val filtered = FeedEngine.processFeed(
+            articles = allArticles,
+            config = config,
+            onlyWatchlistMatches = true,
+            today = today
+        )
+        assertEquals(setOf("a1", "a_tldr"), filtered.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `saved article search matches text inside personal notes`() {
+        val notes = mapOf(
+            "a1" to "Present in Tuesday journal club on meropenem-vaborbactam",
+            "a2" to "Check CDC seasonal guidance"
+        )
+        val result = FeedEngine.filterAndSortSaved(
+            articles = sampleArticles.take(2),
+            sortOption = SortOption.PUBLISH_DATE_DESC,
+            searchQuery = "journal club",
+            notesByArticleId = notes
+        )
+        assertEquals(listOf("a1"), result.map { it.id })
+
+        val noMatch = FeedEngine.filterAndSortSaved(
+            articles = sampleArticles.take(2),
+            sortOption = SortOption.PUBLISH_DATE_DESC,
+            searchQuery = "journal club",
+            notesByArticleId = emptyMap()
+        )
+        assertTrue(noMatch.isEmpty())
+    }
 }
+
 

@@ -117,7 +117,8 @@ data class FeedConfig(
     val savedArticleIds: Set<String> = emptySet(),
     val fontScale: Float = DEFAULT_FONT_SCALE,
     val onlyWithAbstract: Boolean = false,
-    val themeMode: ThemeMode = ThemeMode.DARK
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val watchlistKeywords: List<String> = emptyList()
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
@@ -126,6 +127,8 @@ data class FeedConfig(
         const val DEFAULT_FONT_SCALE = 1.0f
         const val MIN_FONT_SCALE = 0.85f
         const val MAX_FONT_SCALE = 1.40f
+        const val MAX_WATCHLIST_KEYWORDS = 20
+        const val MAX_SAVED_NOTE_LENGTH = 240
     }
 }
 
@@ -222,7 +225,8 @@ object FeedEngine {
         searchQuery: String = "",
         today: LocalDate = LocalDate.now(),
         quickJournalId: String? = null,
-        quickCategoryId: String? = null
+        quickCategoryId: String? = null,
+        onlyWatchlistMatches: Boolean = false
     ): List<Article> {
         val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
         val oldestAllowedDate = today.minusDays(maxDays.toLong())
@@ -254,6 +258,11 @@ object FeedEngine {
                 val date = article.publishedLocalDate() ?: return@filter true
                 !date.isBefore(oldestAllowedDate)
             }
+            .filter { article ->
+                !onlyWatchlistMatches ||
+                    config.watchlistKeywords.isEmpty() ||
+                    findMatchedWatchlistKeywords(article, config.watchlistKeywords).isNotEmpty()
+            }
             .filter { article -> matchesSearch(article, normalizedSearch) }
             .distinctBy { it.id }
             .toList()
@@ -261,16 +270,49 @@ object FeedEngine {
         return sortArticles(filtered, config.sortOption)
     }
 
+    /**
+     * Returns the subset of [watchlistKeywords] matched by [article] (case-insensitive across
+     * title, abstract, TL;DR, and author keywords).
+     */
+    fun findMatchedWatchlistKeywords(
+        article: Article,
+        watchlistKeywords: List<String>
+    ): List<String> {
+        if (watchlistKeywords.isEmpty()) return emptyList()
+        val haystack = buildString {
+            append(article.title)
+            append(' ')
+            append(article.description)
+            if (!article.tldr.isNullOrBlank()) {
+                append(' ')
+                append(article.tldr)
+            }
+            if (article.keywords.isNotEmpty()) {
+                append(' ')
+                append(article.keywords.joinToString(" "))
+            }
+        }.lowercase()
+
+        return watchlistKeywords.filter { raw ->
+            val needle = raw.trim().lowercase()
+            needle.isNotEmpty() && haystack.contains(needle)
+        }
+    }
+
     fun filterAndSortSaved(
         articles: List<Article>,
         sortOption: SortOption,
-        searchQuery: String = ""
+        searchQuery: String = "",
+        notesByArticleId: Map<String, String> = emptyMap()
     ): List<Article> {
         val normalizedSearch = searchQuery.trim().lowercase()
         val filtered = if (normalizedSearch.isEmpty()) {
             articles
         } else {
-            articles.filter { matchesSearch(it, normalizedSearch) }
+            articles.filter { article ->
+                matchesSearch(article, normalizedSearch) ||
+                    (notesByArticleId[article.id]?.lowercase()?.contains(normalizedSearch) == true)
+            }
         }
         return sortArticles(filtered, sortOption)
     }
