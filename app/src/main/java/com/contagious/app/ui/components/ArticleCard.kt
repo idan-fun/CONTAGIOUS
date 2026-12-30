@@ -28,9 +28,11 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -96,6 +98,10 @@ fun SwipeableArticleCard(
     onFilterByCategory: ((String) -> Unit)? = null,
     activeJournalFilterId: String? = null,
     activeCategoryFilterId: String? = null,
+    matchedWatchlistKeywords: List<String> = emptyList(),
+    onToggleWatchlistFilter: (() -> Unit)? = null,
+    savedNote: String? = null,
+    onEditNote: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     modifier: Modifier = Modifier
 ) {
@@ -215,6 +221,10 @@ fun SwipeableArticleCard(
             onFilterByCategory = onFilterByCategory,
             activeJournalFilterId = activeJournalFilterId,
             activeCategoryFilterId = activeCategoryFilterId,
+            matchedWatchlistKeywords = matchedWatchlistKeywords,
+            onToggleWatchlistFilter = onToggleWatchlistFilter,
+            savedNote = savedNote,
+            onEditNote = onEditNote,
             fontScale = fontScale
         )
     }
@@ -235,6 +245,10 @@ fun ArticleCard(
     onFilterByCategory: ((String) -> Unit)? = null,
     activeJournalFilterId: String? = null,
     activeCategoryFilterId: String? = null,
+    matchedWatchlistKeywords: List<String> = emptyList(),
+    onToggleWatchlistFilter: (() -> Unit)? = null,
+    savedNote: String? = null,
+    onEditNote: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     modifier: Modifier = Modifier
 ) {
@@ -527,13 +541,51 @@ fun ArticleCard(
                 }
             }
 
-            // Interactive Category chips
-            if (article.categoryIds.isNotEmpty()) {
+            // Watchlist match highlights + Interactive Category chips
+            if (matchedWatchlistKeywords.isNotEmpty() || article.categoryIds.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    matchedWatchlistKeywords.take(3).forEach { keyword ->
+                        Surface(
+                            color = ContagiousColors.TeaGoldSurface,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .then(
+                                    if (onToggleWatchlistFilter != null) {
+                                        Modifier.clickable(role = Role.Button, onClick = onToggleWatchlistFilter)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = ContagiousColors.TeaGold,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = keyword,
+                                    color = ContagiousColors.TeaGold,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
                     article.categoryIds.take(4).forEach { catId ->
                         val catName = ContagiousCatalog.categoryById(catId)?.shortName ?: catId
                         val isCatActive = activeCategoryFilterId != null && activeCategoryFilterId == catId
@@ -570,6 +622,60 @@ fun ArticleCard(
                                 fontSize = 11.sp,
                                 fontWeight = if (isCatActive) FontWeight.Bold else FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Saved tab personal 1-line note strip (tap to add or edit)
+            if (onEditNote != null) {
+                val cleanNote = savedNote?.trim()?.takeIf { it.isNotEmpty() }
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = if (cleanNote != null) ContagiousColors.SkyContainer else ContagiousColors.SurfaceElevated,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (cleanNote != null) ContagiousColors.Sky.copy(alpha = 0.45f) else ContagiousColors.SurfaceBorder
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) { onEditNote(article) }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EditNote,
+                            contentDescription = if (cleanNote != null) "Edit note" else "Add note",
+                            tint = if (cleanNote != null) ContagiousColors.Sky else ContagiousColors.TextMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        if (cleanNote != null) {
+                            Text(
+                                text = buildAnnotatedString {
+                                    pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ContagiousColors.Sky))
+                                    append("Note: ")
+                                    pop()
+                                    append(cleanNote)
+                                },
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = (12.2f * fontScale).sp,
+                                lineHeight = (17f * fontScale).sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Text(
+                                text = "Add a quick note…",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = (12f * fontScale).sp,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }

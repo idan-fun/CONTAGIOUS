@@ -3,6 +3,7 @@ package com.contagious.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -16,10 +17,13 @@ import com.contagious.app.model.SortOption
 import com.contagious.app.model.ThemeMode
 import com.contagious.app.specialty.ActiveSpecialty
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 
 private val Context.contagiousDataStore: DataStore<Preferences> by preferencesDataStore(
     name = ActiveSpecialty.current.preferencesStoreName
@@ -28,6 +32,13 @@ private val Context.contagiousDataStore: DataStore<Preferences> by preferencesDa
 class PreferencesRepository(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val fileStore = ArticleFileStore(File(context.filesDir, "article_store"))
+
+    private val _savedArticles = MutableStateFlow<List<Article>>(emptyList())
+    val savedArticlesFlow: Flow<List<Article>> = _savedArticles.asStateFlow()
+
+    private val _savedNotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    val savedNotesFlow: Flow<Map<String, String>> = _savedNotes.asStateFlow()
 
     private object Keys {
         val SELECTED_CATEGORIES = stringSetPreferencesKey("selected_categories")
@@ -38,13 +49,16 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val REMOVED_ARTICLE_IDS = stringSetPreferencesKey("removed_article_ids")
         val SAVED_ARTICLE_IDS = stringSetPreferencesKey("saved_article_ids")
-        val SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
         val SEEN_ARTICLE_IDS = stringSetPreferencesKey("seen_article_ids")
         val FONT_SCALE = floatPreferencesKey("font_scale")
-        val ONLY_WITH_ABSTRACT = androidx.datastore.preferences.core.booleanPreferencesKey("only_with_abstract")
-        val CACHED_ARTICLES_JSON = stringPreferencesKey("cached_articles_json")
+        val ONLY_WITH_ABSTRACT = booleanPreferencesKey("only_with_abstract")
+        val WATCHLIST_KEYWORDS_JSON = stringPreferencesKey("watchlist_keywords_json")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
+
+        // Legacy DataStore keys migrated automatically to ArticleFileStore on first load
+        val LEGACY_SAVED_ARTICLES_JSON = stringPreferencesKey("saved_articles_json")
+        val LEGACY_CACHED_ARTICLES_JSON = stringPreferencesKey("cached_articles_json")
     }
 
     val configFlow: Flow<FeedConfig> = context.contagiousDataStore.data.map { prefs ->
@@ -80,6 +94,12 @@ class PreferencesRepository(private val context: Context) {
         val fontScale = (prefs[Keys.FONT_SCALE] ?: FeedConfig.DEFAULT_FONT_SCALE)
             .coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
         val onlyWithAbstract = prefs[Keys.ONLY_WITH_ABSTRACT] ?: false
+        val watchlistKeywords = prefs[Keys.WATCHLIST_KEYWORDS_JSON]
+            ?.let { raw -> runCatching { json.decodeFromString<List<String>>(raw) }.getOrNull() }
+            .orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
 
         FeedConfig(
             selectedCategoryIds = categories,
@@ -91,24 +111,78 @@ class PreferencesRepository(private val context: Context) {
             savedArticleIds = savedIds,
             fontScale = fontScale,
             onlyWithAbstract = onlyWithAbstract,
-            themeMode = themeMode
+            themeMode = themeMode,
+            watchlistKeywords = watchlistKeywords
         )
     }
 
-    val savedArticlesFlow: Flow<List<Article>> = context.contagiousDataStore.data.map { prefs ->
-        val raw = prefs[Keys.SAVED_ARTICLES_JSON] ?: return@map emptyList()
-        runCatching { json.decodeFromString<List<Article>>(raw) }.getOrDefault(emptyList())
-    }
-
+    /**
+     * Loads cached feed articles from [ArticleFileStore], migrating once from legacy DataStore if needed.
+     */
     suspend fun loadCachedArticles(): List<Article> {
-        val raw = context.contagiousDataStore.data.first()[Keys.CACHED_ARTICLES_JSON] ?: return emptyList()
-        return runCatching { json.decodeFromString<List<Article>>(raw) }.getOrDefault(emptyList())
+        if (fileStore.hasCachedArticlesFile()) {
+            return fileStore.readCachedArticles()
+        }
+        val legacyRaw = context.contagiousDataStore.data.first()[Keys.LEGACY_CACHED_ARTICLES_JSON]
+        if (legacyRaw.isNullOrBlank()) return emptyList()
+        val migrated = runCatching { json.decodeFromString<List<Article>>(legacyRaw) }.getOrDefault(emptyList())
+        if (migrated.isNotEmpty()) {
+            fileStore.writeCachedArticles(migrated)
+        }
+        context.contagiousDataStore.edit { prefs ->
+            prefs.remove(Keys.LEGACY_CACHED_ARTICLES_JSON)
+        }
+        return migrated
     }
 
     suspend fun saveCachedArticles(articles: List<Article>) {
-        context.contagiousDataStore.edit { prefs ->
-            prefs[Keys.CACHED_ARTICLES_JSON] = json.encodeToString(articles.take(500))
+        fileStore.writeCachedArticles(articles, maxRetained = 500)
+    }
+
+    /**
+     * Loads saved articles from [ArticleFileStore] (migrating once from legacy DataStore if needed)
+     * and publishes them to [savedArticlesFlow].
+     */
+    suspend fun loadSavedArticles(): List<Article> {
+        val loaded = if (fileStore.hasSavedArticlesFile()) {
+            fileStore.readSavedArticles()
+        } else {
+            val legacyRaw = context.contagiousDataStore.data.first()[Keys.LEGACY_SAVED_ARTICLES_JSON]
+            val migrated = if (!legacyRaw.isNullOrBlank()) {
+                runCatching { json.decodeFromString<List<Article>>(legacyRaw) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            if (migrated.isNotEmpty()) {
+                fileStore.writeSavedArticles(migrated)
+            }
+            if (legacyRaw != null) {
+                context.contagiousDataStore.edit { prefs ->
+                    prefs.remove(Keys.LEGACY_SAVED_ARTICLES_JSON)
+                }
+            }
+            migrated
         }
+        _savedArticles.value = loaded
+        return loaded
+    }
+
+    suspend fun loadSavedNotes(): Map<String, String> {
+        val notes = fileStore.readSavedNotes()
+        _savedNotes.value = notes
+        return notes
+    }
+
+    suspend fun updateSavedArticleNote(articleId: String, rawNote: String) {
+        val cleaned = rawNote.trim().take(FeedConfig.MAX_SAVED_NOTE_LENGTH)
+        val updated = fileStore.updateSavedNotes { current ->
+            if (cleaned.isEmpty()) {
+                current - articleId
+            } else {
+                current + (articleId to cleaned)
+            }
+        }
+        _savedNotes.value = updated
     }
 
     suspend fun loadSeenArticleIds(): Set<String> {
@@ -127,6 +201,35 @@ class PreferencesRepository(private val context: Context) {
                 }
             }
             prefs[Keys.SEEN_ARTICLE_IDS] = merged
+        }
+    }
+
+    suspend fun addWatchlistKeyword(rawKeyword: String) {
+        val cleaned = rawKeyword.trim()
+        if (cleaned.length < 2) return
+        context.contagiousDataStore.edit { prefs ->
+            val existing = prefs[Keys.WATCHLIST_KEYWORDS_JSON]
+                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                .orEmpty()
+            if (existing.any { it.equals(cleaned, ignoreCase = true) }) return@edit
+            val updated = (existing + cleaned).take(FeedConfig.MAX_WATCHLIST_KEYWORDS)
+            prefs[Keys.WATCHLIST_KEYWORDS_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun removeWatchlistKeyword(keyword: String) {
+        context.contagiousDataStore.edit { prefs ->
+            val existing = prefs[Keys.WATCHLIST_KEYWORDS_JSON]
+                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                .orEmpty()
+            val updated = existing.filterNot { it.equals(keyword, ignoreCase = true) }
+            prefs[Keys.WATCHLIST_KEYWORDS_JSON] = json.encodeToString(updated)
+        }
+    }
+
+    suspend fun clearWatchlistKeywords() {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.WATCHLIST_KEYWORDS_JSON] = "[]"
         }
     }
 
@@ -203,6 +306,10 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun saveArticle(article: Article) {
+        val updatedList = fileStore.updateSavedArticles { current ->
+            listOf(article) + current.filterNot { it.id == article.id }
+        }
+        _savedArticles.value = updatedList
         context.contagiousDataStore.edit { prefs ->
             val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentIds + article.id
@@ -211,16 +318,14 @@ class PreferencesRepository(private val context: Context) {
             if (article.id in currentRemoved) {
                 prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemoved - article.id
             }
-
-            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
-                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
-                .orEmpty()
-            val updatedList = listOf(article) + currentList.filterNot { it.id == article.id }
-            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
         }
     }
 
     suspend fun unsaveArticle(articleId: String) {
+        val updatedList = fileStore.updateSavedArticles { current ->
+            current.filterNot { it.id == articleId }
+        }
+        _savedArticles.value = updatedList
         context.contagiousDataStore.edit { prefs ->
             val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentIds - articleId
@@ -229,50 +334,41 @@ class PreferencesRepository(private val context: Context) {
             if (articleId in currentRemoved) {
                 prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemoved - articleId
             }
-
-            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
-                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
-                .orEmpty()
-            val updatedList = currentList.filterNot { it.id == articleId }
-            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
         }
     }
 
     suspend fun removeSavedArticlePermanently(articleId: String) {
+        val updatedList = fileStore.updateSavedArticles { current ->
+            current.filterNot { it.id == articleId }
+        }
+        _savedArticles.value = updatedList
         context.contagiousDataStore.edit { prefs ->
             val currentSavedIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentSavedIds - articleId
 
             val currentRemovedIds = prefs[Keys.REMOVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.REMOVED_ARTICLE_IDS] = currentRemovedIds + articleId
-
-            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
-                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
-                .orEmpty()
-            val updatedList = currentList.filterNot { it.id == articleId }
-            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(updatedList)
         }
     }
 
     suspend fun clearAllSavedArticles() {
+        fileStore.writeSavedArticles(emptyList())
+        _savedArticles.value = emptyList()
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.SAVED_ARTICLE_IDS] = emptySet()
-            prefs[Keys.SAVED_ARTICLES_JSON] = "[]"
         }
     }
 
     suspend fun restoreSavedArticles(articles: List<Article>) {
         if (articles.isEmpty()) return
+        val updatedList = fileStore.updateSavedArticles { current ->
+            (articles + current).distinctBy { it.id }
+        }
+        _savedArticles.value = updatedList
         context.contagiousDataStore.edit { prefs ->
             val restoredIds = articles.map { it.id }.toSet()
             val currentIds = prefs[Keys.SAVED_ARTICLE_IDS] ?: emptySet()
             prefs[Keys.SAVED_ARTICLE_IDS] = currentIds + restoredIds
-
-            val currentList = prefs[Keys.SAVED_ARTICLES_JSON]
-                ?.let { runCatching { json.decodeFromString<List<Article>>(it) }.getOrNull() }
-                .orEmpty()
-            val merged = (articles + currentList).distinctBy { it.id }
-            prefs[Keys.SAVED_ARTICLES_JSON] = json.encodeToString(merged)
         }
     }
 }

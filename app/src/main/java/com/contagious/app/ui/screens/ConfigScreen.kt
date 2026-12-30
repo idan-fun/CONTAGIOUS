@@ -25,11 +25,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -38,6 +41,7 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -70,6 +74,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,6 +128,9 @@ fun ConfigScreen(
     onSelectAllJournals: () -> Unit,
     onSelectHighImpactJournals: () -> Unit,
     onClearJournals: () -> Unit,
+    onAddWatchlistKeyword: (String) -> Unit = {},
+    onRemoveWatchlistKeyword: (String) -> Unit = {},
+    onClearWatchlistKeywords: () -> Unit = {},
     onSetMaxDays: (Int) -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetOnlyWithAbstract: (Boolean) -> Unit,
@@ -133,6 +141,8 @@ fun ConfigScreen(
     modifier: Modifier = Modifier
 ) {
     val config = uiState.config
+    var watchlistExpanded by rememberSaveable { mutableStateOf(false) }
+    var watchlistDraft by rememberSaveable { mutableStateOf("") }
     var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var journalsExpanded by rememberSaveable { mutableStateOf(false) }
     var journalSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -141,6 +151,11 @@ fun ConfigScreen(
     val totalCategories = ContagiousCatalog.categories.size
     val totalJournals = ContagiousCatalog.journals.size
 
+    val watchlistSummary = when (config.watchlistKeywords.size) {
+        0 -> "None"
+        1 -> "1 pinned"
+        else -> "${config.watchlistKeywords.size} pinned"
+    }
     val categorySummary = when (config.selectedCategoryIds.size) {
         0 -> "All (unfiltered)"
         totalCategories -> "All $totalCategories"
@@ -548,7 +563,143 @@ fun ConfigScreen(
                 }
             }
 
-            // 5. Collapsible Specialty Topics
+            // 5. Collapsible Keyword Watchlist
+            item(key = "watchlist") {
+                CollapsibleSectionCard(
+                    title = "Keyword Watchlist",
+                    subtitle = "Pin pathogens, drugs, or topics to highlight & filter in Feed",
+                    badgeText = watchlistSummary,
+                    expanded = watchlistExpanded,
+                    onToggleExpanded = { watchlistExpanded = !watchlistExpanded }
+                ) {
+                    val canAdd = watchlistDraft.trim().length >= 2 &&
+                        config.watchlistKeywords.size < FeedConfig.MAX_WATCHLIST_KEYWORDS
+                    fun submitDraft() {
+                        val trimmed = watchlistDraft.trim()
+                        if (trimmed.length >= 2 && config.watchlistKeywords.size < FeedConfig.MAX_WATCHLIST_KEYWORDS) {
+                            onAddWatchlistKeyword(trimmed)
+                            watchlistDraft = ""
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = watchlistDraft,
+                            onValueChange = { if (it.length <= 48) watchlistDraft = it },
+                            singleLine = true,
+                            placeholder = {
+                                Text(
+                                    text = "e.g. H5N1, Candida auris, lenacapavir…",
+                                    color = ContagiousColors.TextMuted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitDraft() }),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = ContagiousColors.SurfaceElevated,
+                                unfocusedContainerColor = ContagiousColors.SurfaceElevated,
+                                focusedBorderColor = ContagiousColors.TeaGold,
+                                unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                                focusedTextColor = ContagiousColors.TextPrimary,
+                                unfocusedTextColor = ContagiousColors.TextPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { submitDraft() },
+                            enabled = canAdd,
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ContagiousColors.TeaGold,
+                                contentColor = ContagiousColors.OnEmerald
+                            )
+                        ) {
+                            Text("Add", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (config.watchlistKeywords.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            config.watchlistKeywords.forEach { keyword ->
+                                Surface(
+                                    color = ContagiousColors.TeaGoldSurface,
+                                    border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.65f)),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 9.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Star,
+                                            contentDescription = null,
+                                            tint = ContagiousColors.TeaGold,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = keyword,
+                                            color = ContagiousColors.OnTeaGoldSurface,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Remove $keyword",
+                                            tint = ContagiousColors.OnTeaGoldSurface,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(role = Role.Button) {
+                                                    onRemoveWatchlistKeyword(keyword)
+                                                }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${config.watchlistKeywords.size} of ${FeedConfig.MAX_WATCHLIST_KEYWORDS} keywords",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp
+                            )
+                            TextButton(onClick = onClearWatchlistKeywords) {
+                                Text("Clear all", color = ContagiousColors.TextMuted)
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Pinned terms add a gold ★ badge to matching articles and unlock a 1-tap Watchlist filter on Feed.",
+                            color = ContagiousColors.TextMuted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            // 6. Collapsible Specialty Topics
             item(key = "categories") {
                 CollapsibleSectionCard(
                     title = com.contagious.app.specialty.ActiveSpecialty.current.topicsSectionTitle,

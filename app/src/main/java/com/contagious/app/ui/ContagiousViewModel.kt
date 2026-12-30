@@ -29,10 +29,13 @@ data class ContagiousUiState(
     val visibleArticles: List<Article> = emptyList(),
     val previouslyShownDividerIndex: Int? = null,
     val savedArticles: List<Article> = emptyList(),
+    val savedArticleNotes: Map<String, String> = emptyMap(),
     val totalSavedCount: Int = 0,
     val savedSearchQuery: String = "",
     val quickJournalFilterId: String? = null,
     val quickCategoryFilterId: String? = null,
+    val isWatchlistFilterActive: Boolean = false,
+    val watchlistMatchCount: Int = 0,
     val totalFetchedCount: Int = 0,
     val totalHits: Int = 0,
     val isSearchingRemote: Boolean = false,
@@ -63,6 +66,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _rawArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _savedArticles = MutableStateFlow<List<Article>>(emptyList())
+    private val _savedNotes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val _uiState = MutableStateFlow(ContagiousUiState())
     val uiState: StateFlow<ContagiousUiState> = _uiState.asStateFlow()
 
@@ -95,10 +99,17 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             if (cached.isNotEmpty()) {
                 _rawArticles.value = cached
             }
-            val initialSaved = prefs.savedArticlesFlow.first()
+            val initialSaved = prefs.loadSavedArticles()
             _savedArticles.value = initialSaved
+            val initialNotes = prefs.loadSavedNotes()
+            _savedNotes.value = initialNotes
             val initialConfig = prefs.configFlow.first()
-            applyState(config = initialConfig, articles = _rawArticles.value, saved = initialSaved)
+            applyState(
+                config = initialConfig,
+                articles = _rawArticles.value,
+                saved = initialSaved,
+                savedNotes = initialNotes
+            )
             val prioritizedCached = prioritizedMissingForEnrichment(
                 articles = cached,
                 config = initialConfig,
@@ -115,7 +126,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     applyState(
                         config = latestConfig,
                         articles = _rawArticles.value,
-                        saved = _savedArticles.value
+                        saved = _savedArticles.value,
+                        savedNotes = _savedNotes.value
                     )
                     if (fetchJob?.isActive != true &&
                         firstWaveEnrichJob?.isActive != true &&
@@ -139,7 +151,19 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     applyState(
                         config = _uiState.value.config,
                         articles = _rawArticles.value,
-                        saved = latestSaved
+                        saved = latestSaved,
+                        savedNotes = _savedNotes.value
+                    )
+                }
+            }
+            launch {
+                prefs.savedNotesFlow.collect { latestNotes ->
+                    _savedNotes.value = latestNotes
+                    applyState(
+                        config = _uiState.value.config,
+                        articles = _rawArticles.value,
+                        saved = _savedArticles.value,
+                        savedNotes = latestNotes
                     )
                 }
             }
@@ -293,19 +317,39 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         config: FeedConfig = _uiState.value.config,
         articles: List<Article> = _rawArticles.value,
         saved: List<Article> = _savedArticles.value,
+        savedNotes: Map<String, String> = _savedNotes.value,
         searchQuery: String = _uiState.value.searchQuery,
         savedSearchQuery: String = _uiState.value.savedSearchQuery,
         quickJournalId: String? = _uiState.value.quickJournalFilterId,
-        quickCategoryId: String? = _uiState.value.quickCategoryFilterId
+        quickCategoryId: String? = _uiState.value.quickCategoryFilterId,
+        onlyWatchlist: Boolean = _uiState.value.isWatchlistFilterActive
     ) {
-        val processed = FeedEngine.processFeed(
+        val effectiveWatchlistFilter = onlyWatchlist && config.watchlistKeywords.isNotEmpty()
+        val baseProcessed = FeedEngine.processFeed(
             articles = articles,
             config = config,
             searchQuery = searchQuery,
             quickJournalId = quickJournalId,
-            quickCategoryId = quickCategoryId
+            quickCategoryId = quickCategoryId,
+            onlyWatchlistMatches = false
         )
-        val hasQuickFilter = !quickJournalId.isNullOrBlank() || !quickCategoryId.isNullOrBlank()
+        val watchlistMatches = if (config.watchlistKeywords.isEmpty()) {
+            0
+        } else {
+            baseProcessed.count { article ->
+                FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords).isNotEmpty()
+            }
+        }
+        val processed = if (effectiveWatchlistFilter) {
+            baseProcessed.filter { article ->
+                FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords).isNotEmpty()
+            }
+        } else {
+            baseProcessed
+        }
+        val hasQuickFilter = !quickJournalId.isNullOrBlank() ||
+            !quickCategoryId.isNullOrBlank() ||
+            effectiveWatchlistFilter
         val dividerIndex = if (hasQuickFilter) {
             null
         } else {
@@ -319,7 +363,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         val filteredSaved = FeedEngine.filterAndSortSaved(
             articles = saved,
             sortOption = config.savedSortOption,
-            searchQuery = savedSearchQuery
+            searchQuery = savedSearchQuery,
+            notesByArticleId = savedNotes
         )
         _uiState.update {
             it.copy(
@@ -327,10 +372,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 visibleArticles = processed,
                 previouslyShownDividerIndex = dividerIndex,
                 savedArticles = filteredSaved,
+                savedArticleNotes = savedNotes,
                 totalSavedCount = saved.size,
                 savedSearchQuery = savedSearchQuery,
                 quickJournalFilterId = quickJournalId,
                 quickCategoryFilterId = quickCategoryId,
+                isWatchlistFilterActive = effectiveWatchlistFilter,
+                watchlistMatchCount = watchlistMatches,
                 totalFetchedCount = articles.size,
                 searchQuery = searchQuery
             )
@@ -654,8 +702,37 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         applyState(quickCategoryId = next)
     }
 
+    fun toggleWatchlistFilter() {
+        if (_uiState.value.config.watchlistKeywords.isEmpty()) return
+        applyState(onlyWatchlist = !_uiState.value.isWatchlistFilterActive)
+    }
+
     fun clearQuickFilters() {
-        applyState(quickJournalId = null, quickCategoryId = null)
+        applyState(quickJournalId = null, quickCategoryId = null, onlyWatchlist = false)
+    }
+
+    fun addWatchlistKeyword(keyword: String) {
+        viewModelScope.launch {
+            prefs.addWatchlistKeyword(keyword)
+        }
+    }
+
+    fun removeWatchlistKeyword(keyword: String) {
+        viewModelScope.launch {
+            prefs.removeWatchlistKeyword(keyword)
+        }
+    }
+
+    fun clearWatchlistKeywords() {
+        viewModelScope.launch {
+            prefs.clearWatchlistKeywords()
+        }
+    }
+
+    fun updateSavedArticleNote(articleId: String, note: String) {
+        viewModelScope.launch {
+            prefs.updateSavedArticleNote(articleId, note)
+        }
     }
 
     fun toggleCategory(categoryId: String) {

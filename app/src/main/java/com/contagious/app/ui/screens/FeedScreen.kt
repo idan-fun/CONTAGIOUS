@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -94,6 +95,7 @@ import com.contagious.app.R
 import com.contagious.app.data.CountryBannerLoader
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
+import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
 import com.contagious.app.ui.components.ArticleCardSkeleton
@@ -120,6 +122,7 @@ fun FeedScreen(
     onRemoveArticle: (Article) -> Unit,
     onToggleQuickJournal: (String) -> Unit = {},
     onToggleQuickCategory: (String) -> Unit = {},
+    onToggleWatchlistFilter: () -> Unit = {},
     onClearQuickFilters: () -> Unit = {},
     onRestoreRemoved: () -> Unit,
     onAppResumed: (Boolean) -> Unit = {},
@@ -293,7 +296,9 @@ fun FeedScreen(
     } else {
         config.selectedCategoryIds.size
     }
-    val hasQuickFilters = uiState.quickJournalFilterId != null || uiState.quickCategoryFilterId != null
+    val hasQuickFilters = uiState.quickJournalFilterId != null ||
+        uiState.quickCategoryFilterId != null ||
+        uiState.isWatchlistFilterActive
 
     Column(
         modifier = modifier
@@ -595,12 +600,71 @@ fun FeedScreen(
                                         )
                                     }
 
-                                    // Active quick-filter chips (from tapping journal badge or category chip on a card)
-                                    if (hasQuickFilters) {
+                                    // Active quick-filter chips (watchlist toggle + journal/category quick filters)
+                                    val showQuickFilterBar = hasQuickFilters || config.watchlistKeywords.isNotEmpty()
+                                    if (showQuickFilterBar) {
+                                        val activeFilterCount = listOf(
+                                            uiState.quickJournalFilterId != null,
+                                            uiState.quickCategoryFilterId != null,
+                                            uiState.isWatchlistFilterActive
+                                        ).count { it }
                                         FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            if (config.watchlistKeywords.isNotEmpty()) {
+                                                val watchlistActive = uiState.isWatchlistFilterActive
+                                                Surface(
+                                                    color = if (watchlistActive) {
+                                                        ContagiousColors.TeaGoldSurface
+                                                    } else {
+                                                        ContagiousColors.SurfaceElevated
+                                                    },
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (watchlistActive) {
+                                                            ContagiousColors.TeaGold.copy(alpha = 0.85f)
+                                                        } else {
+                                                            ContagiousColors.TeaGold.copy(alpha = 0.45f)
+                                                        }
+                                                    ),
+                                                    shape = CircleShape,
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .clickable(role = Role.Button, onClick = onToggleWatchlistFilter)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Star,
+                                                            contentDescription = null,
+                                                            tint = ContagiousColors.TeaGold,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Watchlist (${uiState.watchlistMatchCount})",
+                                                            color = if (watchlistActive) {
+                                                                ContagiousColors.OnTeaGoldSurface
+                                                            } else {
+                                                                ContagiousColors.TextPrimary
+                                                            },
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                        if (watchlistActive) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Close,
+                                                                contentDescription = "Clear Watchlist filter",
+                                                                tint = ContagiousColors.OnTeaGoldSurface,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             uiState.quickJournalFilterId?.let { jId ->
                                                 val jName = ContagiousCatalog.journalById(jId)?.name ?: jId
                                                 QuickFilterPill(
@@ -619,7 +683,7 @@ fun FeedScreen(
                                                     onClear = { onToggleQuickCategory(cId) }
                                                 )
                                             }
-                                            if (uiState.quickJournalFilterId != null && uiState.quickCategoryFilterId != null) {
+                                            if (activeFilterCount >= 2) {
                                                 TextButton(
                                                     onClick = onClearQuickFilters,
                                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
@@ -711,12 +775,13 @@ fun FeedScreen(
                                         ) {
                                             val headline = when {
                                                 uiState.searchQuery.isNotBlank() -> "No articles matching \"${uiState.searchQuery.trim()}\""
+                                                uiState.isWatchlistFilterActive -> "No watchlist matches in current feed"
                                                 hasQuickFilters -> "No matching articles for the active quick filter"
                                                 else -> "No matching articles in the last ${config.maxDaysToKeep} days"
                                             }
                                             val subtitle = when {
                                                 uiState.searchQuery.isNotBlank() -> "Try a broader keyword or clear the search filter."
-                                                hasQuickFilters -> "Clear the active journal or topic filter to see the full feed."
+                                                hasQuickFilters -> "Clear the active journal, topic, or watchlist filter to see the full feed."
                                                 else -> "Try increasing the maximum days to keep, selecting additional journals or categories, or restoring removed entries."
                                             }
                                             Text(
@@ -787,6 +852,9 @@ fun FeedScreen(
                                     items = newArticles,
                                     key = { article -> article.id }
                                 ) { article ->
+                                    val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
+                                        FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
+                                    }
                                     SwipeableArticleCard(
                                         article = article,
                                         onOpenFullText = onOpenFullText,
@@ -799,6 +867,8 @@ fun FeedScreen(
                                         onFilterByCategory = onToggleQuickCategory,
                                         activeJournalFilterId = uiState.quickJournalFilterId,
                                         activeCategoryFilterId = uiState.quickCategoryFilterId,
+                                        matchedWatchlistKeywords = matchedWatchlist,
+                                        onToggleWatchlistFilter = onToggleWatchlistFilter,
                                         fontScale = config.fontScale,
                                         modifier = Modifier.animateItem()
                                     )
@@ -813,6 +883,9 @@ fun FeedScreen(
                                         items = previouslyShownArticles,
                                         key = { article -> article.id }
                                     ) { article ->
+                                        val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
+                                            FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
+                                        }
                                         SwipeableArticleCard(
                                             article = article,
                                             onOpenFullText = onOpenFullText,
@@ -825,6 +898,8 @@ fun FeedScreen(
                                             onFilterByCategory = onToggleQuickCategory,
                                             activeJournalFilterId = uiState.quickJournalFilterId,
                                             activeCategoryFilterId = uiState.quickCategoryFilterId,
+                                            matchedWatchlistKeywords = matchedWatchlist,
+                                            onToggleWatchlistFilter = onToggleWatchlistFilter,
                                             fontScale = config.fontScale,
                                             modifier = Modifier.animateItem()
                                         )
