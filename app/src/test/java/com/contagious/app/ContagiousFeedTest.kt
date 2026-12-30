@@ -291,11 +291,18 @@ class ContagiousFeedTest {
     @Test
     fun `builds plain-text share summary for saved articles`() {
         val text = FeedEngine.buildSavedArticlesShareText(listOf(sampleArticles[0], sampleArticles[1]), today = today)
-        assertTrue(text.contains("CONTAGIOUS — Saved Infectious Diseases Articles (2026-12-26)"))
-        assertTrue(text.contains("1. Carbapenem-Resistant Klebsiella Surveillance"))
-        assertTrue(text.contains("https://doi.org/10.1016/test1"))
-        assertTrue(text.contains("2. mRNA Influenza Vaccine Trial"))
-        assertTrue(text.contains("https://doi.org/10.1056/test2"))
+        assertEquals(
+            """
+            CONTAGIOUS — Saved Infectious Diseases Articles (2026-12-26)
+
+            1. Carbapenem-Resistant Klebsiella Surveillance
+            https://doi.org/10.1016/test1
+
+            2. mRNA Influenza Vaccine Trial
+            https://doi.org/10.1056/test2
+            """.trimIndent(),
+            text
+        )
     }
 
     @Test
