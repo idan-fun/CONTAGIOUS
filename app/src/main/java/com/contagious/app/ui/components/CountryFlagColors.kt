@@ -119,87 +119,174 @@ object CountryFlagColors {
         "BD" to FlagPalette(listOf(Color(0xFF006A4E), Color(0xFFF42A41), Color(0xFF006A4E)))
     )
 
-    private val countryMatchers: List<Pair<Regex, String>> = listOf(
-        Regex("\\bisrael\\b") to "IL",
+    // Pass 1: Explicit country & territory names (with negative lookbehinds for well-known false positives)
+    private val explicitCountryMatchers: List<Pair<Regex, String>> = listOf(
+        Regex("\\b(?<!beth )israel\\b") to "IL",
         Regex("\\b(united states|u\\.s\\.a\\.?|u\\.s\\.|usa)\\b") to "US",
-        Regex("\\b(scotland|edinburgh|glasgow|aberdeen|dundee|st\\.? andrews|inverness|pitlochry|highlands)\\b") to "GB-SCT",
-        Regex("\\b((?<!new south )wales|cymru|cardiff|swansea|bangor|aberystwyth|newport|snowdonia|eryri|conwy)\\b") to "GB-WLS",
-        Regex("\\b(northern ireland|belfast|derry|londonderry|coleraine|ulster|antrim|giant's causeway)\\b") to "GB-NIR",
-        Regex("\\b(united kingdom|u\\.k\\.|england|scotland|(?<!new south )wales|northern ireland|london|oxford|cambridge|uk|birmingham|edinburgh|manchester|liverpool|bristol|glasgow)\\b") to "GB",
-        Regex("\\b(germany|deutschland|berlin|munich|heidelberg)\\b") to "DE",
-        Regex("\\b(france|paris|lyon|marseille)\\b") to "FR",
-        Regex("\\b(italy|italia|rome|milan|bologna)\\b") to "IT",
-        Regex("\\b(spain|españa|madrid|barcelona)\\b") to "ES",
-        Regex("\\b(netherlands|holland|amsterdam|rotterdam|utrecht|leiden)\\b") to "NL",
-        Regex("\\b(switzerland|schweiz|suisse|zurich|geneva|basel|lausanne|bern)\\b") to "CH",
-        Regex("\\b(sweden|sverige|stockholm|uppsala|gothenburg)\\b") to "SE",
-        Regex("\\b(norway|oslo|bergen)\\b") to "NO",
-        Regex("\\b(denmark|copenhagen|aarhus)\\b") to "DK",
-        Regex("\\b(finland|helsinki)\\b") to "FI",
-        Regex("\\b(belgium|brussels|antwerp|leuven|ghent)\\b") to "BE",
-        Regex("\\b(austria|vienna|graz|innsbruck)\\b") to "AT",
-        Regex("\\b(poland|warsaw|krakow)\\b") to "PL",
-        Regex("\\b(ireland|dublin)\\b") to "IE",
-        Regex("\\b(portugal|lisbon|porto)\\b") to "PT",
-        Regex("\\b(greece|athens|thessaloniki)\\b") to "GR",
-        Regex("\\b(czech republic|czechia|prague)\\b") to "CZ",
-        Regex("\\b(hungary|budapest)\\b") to "HU",
-        Regex("\\b(romania|bucharest)\\b") to "RO",
-        Regex("\\b(ukraine|kyiv)\\b") to "UA",
-        Regex("\\b(russia|russian federation|moscow)\\b") to "RU",
-        Regex("\\b(canada|toronto|montreal|vancouver|ottawa|quebec|ontario)\\b") to "CA",
-        Regex("\\b(australia|new south wales|unsw|nsw|sydney|melbourne|brisbane|perth|adelaide)\\b") to "AU",
-        Regex("\\b(new zealand|auckland|wellington|otago)\\b") to "NZ",
-        Regex("\\b(china|p\\.?r\\.? china|beijing|shanghai|guangzhou|wuhan|shenzhen)\\b") to "CN",
-        Regex("\\b(hong kong)\\b") to "HK",
-        Regex("\\b(taiwan|taipei)\\b") to "TW",
-        Regex("\\b(japan|tokyo|osaka|kyoto|nagasaki)\\b") to "JP",
-        Regex("\\b(south korea|republic of korea|korea|seoul)\\b") to "KR",
-        Regex("\\b(singapore)\\b") to "SG",
-        Regex("\\b(india|new delhi|mumbai|bengaluru|bangalore|chennai|vellore)\\b") to "IN",
-        Regex("\\b(brazil|brasil|são paulo|sao paulo|rio de janeiro)\\b") to "BR",
-        Regex("\\b(mexico|méxico)\\b") to "MX",
-        Regex("\\b(argentina|buenos aires)\\b") to "AR",
-        Regex("\\b(chile|santiago)\\b") to "CL",
-        Regex("\\b(colombia|bogota|bogotá|medellin)\\b") to "CO",
-        Regex("\\b(peru|perú|lima)\\b") to "PE",
-        Regex("\\b(south africa|cape town|johannesburg|pretoria|durban)\\b") to "ZA",
-        Regex("\\b(nigeria|lagos|ibadan|abuja)\\b") to "NG",
-        Regex("\\b(kenya|nairobi|kilifi)\\b") to "KE",
-        Regex("\\b(ethiopia|addis ababa)\\b") to "ET",
-        Regex("\\b(ghana|accra)\\b") to "GH",
-        Regex("\\b(egypt|cairo)\\b") to "EG",
-        Regex("\\b(morocco|rabat|casablanca)\\b") to "MA",
-        Regex("\\b(saudi arabia|riyadh|jeddah)\\b") to "SA",
-        Regex("\\b(united arab emirates|dubai|abu dhabi)\\b") to "AE",
-        Regex("\\b(turkey|türkiye|istanbul|ankara)\\b") to "TR",
-        Regex("\\b(iran|tehran)\\b") to "IR",
-        Regex("\\b(thailand|bangkok)\\b") to "TH",
-        Regex("\\b(vietnam|viet nam|hanoi|ho chi minh)\\b") to "VN",
-        Regex("\\b(indonesia|jakarta)\\b") to "ID",
-        Regex("\\b(malaysia|kuala lumpur)\\b") to "MY",
-        Regex("\\b(philippines|manila)\\b") to "PH",
-        Regex("\\b(pakistan|karachi|islamabad|lahore)\\b") to "PK",
-        Regex("\\b(bangladesh|dhaka)\\b") to "BD",
-              Regex("\\b(democratic republic of the congo|dr congo|drc|kinshasa|lubumbashi)\\b") to "CD",
-              Regex("\\b(uganda|kampala|entebbe|makerere)\\b") to "UG",
-              Regex("\\b(kazakhstan|almaty|astana|nur-sultan)\\b") to "KZ",
-              Regex("\\b(madagascar|antananarivo)\\b") to "MG",
-              Regex("\\b(tunisia|tunis|sfax)\\b") to "TN",
-              Regex("\\b(lebanon|beirut)\\b") to "LB",
-        Regex("\\b(tanzania|dar es salaam|zanzibar|arusha|mwanza|kilimanjaro)\\b") to "TZ",
-        Regex("\\b(oman|muscat)\\b") to "OM",
-        Regex("\\b(republic of the congo|congo-brazzaville|brazzaville)\\b") to "CG",
-        Regex("\\b(rwanda|kigali)\\b") to "RW",
-        Regex("\\b(burkina faso|ouagadougou|bobo-dioulasso)\\b") to "BF",
-        Regex("\\b(ecuador|quito|guayaquil|galapagos|galápagos)\\b") to "EC",
-        Regex("\\b(slovakia|slovak republic|bratislava|kosice|košice)\\b") to "SK",
-        Regex("\\b(slovenia|ljubljana|maribor)\\b") to "SI",
-                Regex("\\b(croatia|hrvatska|zagreb|split|rijeka|dubrovnik)\\b") to "HR",
-        Regex("\\b(palestine|palestinian|gaza|west bank|ramallah|nablus|bethlehem|hebron|birzeit)\\b") to "PS",
+        Regex("\\bscotland\\b") to "GB-SCT",
+        Regex("\\b((?<!new south )wales|cymru)\\b") to "GB-WLS",
+        Regex("\\bnorthern ireland\\b") to "GB-NIR",
+        Regex("\\b(united kingdom|u\\.k\\.|(?<!new )england|uk)\\b") to "GB",
+        Regex("\\b(germany|deutschland)\\b") to "DE",
+        Regex("\\bfrance\\b") to "FR",
+        Regex("\\b(italy|italia)\\b") to "IT",
+        Regex("\\b(spain|españa)\\b") to "ES",
+        Regex("\\bnetherlands\\b") to "NL",
+        Regex("\\b(switzerland|schweiz|suisse)\\b") to "CH",
+        Regex("\\b(sweden|sverige)\\b") to "SE",
+        Regex("\\bnorway\\b") to "NO",
+        Regex("\\bdenmark\\b") to "DK",
+        Regex("\\bfinland\\b") to "FI",
+        Regex("\\bbelgium\\b") to "BE",
+        Regex("\\baustria\\b") to "AT",
+        Regex("\\bpoland\\b") to "PL",
+        Regex("\\b(?<!northern )ireland\\b") to "IE",
+        Regex("\\bportugal\\b") to "PT",
+        Regex("\\bgreece\\b") to "GR",
+        Regex("\\b(czech republic|czechia)\\b") to "CZ",
+        Regex("\\bhungary\\b") to "HU",
+        Regex("\\bromania\\b") to "RO",
+        Regex("\\bukraine\\b") to "UA",
+        Regex("\\b(russia|russian federation)\\b") to "RU",
+        Regex("\\bcanada\\b") to "CA",
+        Regex("\\b(australia|new south wales)\\b") to "AU",
+        Regex("\\bnew zealand\\b") to "NZ",
+        Regex("\\bhong kong\\b") to "HK",
+        Regex("\\btaiwan\\b") to "TW",
+        Regex("\\b(china|p\\.?r\\.? china)\\b") to "CN",
+        Regex("\\bjapan\\b") to "JP",
+        Regex("\\b(south korea|republic of korea|korea)\\b") to "KR",
+        Regex("\\bsingapore\\b") to "SG",
+        Regex("\\bindia\\b") to "IN",
+        Regex("\\b(brazil|brasil)\\b") to "BR",
+        Regex("\\b((?<!new )mexico|méxico)\\b") to "MX",
+        Regex("\\bargentina\\b") to "AR",
+        Regex("\\bchile\\b") to "CL",
+        Regex("\\bcolombia\\b") to "CO",
+        Regex("\\b(peru|perú)\\b") to "PE",
+        Regex("\\bsouth africa\\b") to "ZA",
+        Regex("\\bnigeria\\b") to "NG",
+        Regex("\\bkenya\\b") to "KE",
+        Regex("\\bethiopia\\b") to "ET",
+        Regex("\\bghana\\b") to "GH",
+        Regex("\\begypt\\b") to "EG",
+        Regex("\\bmorocco\\b") to "MA",
+        Regex("\\bsaudi arabia\\b") to "SA",
+        Regex("\\bunited arab emirates\\b") to "AE",
+        Regex("\\b(turkey|türkiye)\\b") to "TR",
+        Regex("\\biran\\b") to "IR",
+        Regex("\\bthailand\\b") to "TH",
+        Regex("\\b(vietnam|viet nam)\\b") to "VN",
+        Regex("\\bindonesia\\b") to "ID",
+        Regex("\\bmalaysia\\b") to "MY",
+        Regex("\\bphilippines\\b") to "PH",
+        Regex("\\bpakistan\\b") to "PK",
+        Regex("\\bbangladesh\\b") to "BD",
+        Regex("\\b(democratic republic of the congo|dr congo|drc)\\b") to "CD",
+        Regex("\\buganda\\b") to "UG",
+        Regex("\\bkazakhstan\\b") to "KZ",
+        Regex("\\bmadagascar\\b") to "MG",
+        Regex("\\btunisia\\b") to "TN",
+        Regex("\\blebanon(?!,\\s*(?:nh|pa|tn|oh|or|in|mo|ky|ct|va|new hampshire|pennsylvania|tennessee|ohio|oregon)\\b)\\b") to "LB",
+        Regex("\\btanzania\\b") to "TZ",
+        Regex("\\boman\\b") to "OM",
+        Regex("\\b(republic of the congo|congo-brazzaville)\\b") to "CG",
+        Regex("\\brwanda\\b") to "RW",
+        Regex("\\bburkina faso\\b") to "BF",
+        Regex("\\becuador\\b") to "EC",
+        Regex("\\b(slovakia|slovak republic)\\b") to "SK",
+        Regex("\\bslovenia\\b") to "SI",
+        Regex("\\b(croatia|hrvatska)\\b") to "HR",
+        Regex("\\b(palestine|palestinian|gaza|west bank)\\b") to "PS"
+    )
 
-                Regex(",\\s*(ca|ny|ma|tx|md|pa|il|wa|nc|ga|fl|mi|oh|mn|co|ct|va|nj|tn|mo|az|or|ut|wi|in|la|al|ky|sc|ok|ia|ks|ar|nm|ne|wv|id|hi|nh|me|ri|mt|de|sd|nd|ak|vt|wy|dc)\\b") to "US",
-        Regex("\\b(california|massachusetts|new york|texas|maryland|pennsylvania|washington|north carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|new jersey|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|cdc|nih)\\b") to "US"
+    // Refines an explicit UK match (GB) to a constituent nation when a Scottish/Welsh/NI city appears
+    private val ukSubNationCityMatchers: List<Pair<Regex, String>> = listOf(
+        Regex("\\b(edinburgh|glasgow|aberdeen|dundee|st\\.? andrews|inverness|pitlochry)\\b") to "GB-SCT",
+        Regex("\\b(cardiff|swansea|bangor|aberystwyth|newport|snowdonia|eryri|conwy)\\b") to "GB-WLS",
+        Regex("\\b(belfast|derry|londonderry|coleraine|ulster|antrim|giant's causeway)\\b") to "GB-NIR"
+    )
+
+    // Case-sensitive 2-letter US state abbreviations (prevents ", in ", ", or ", ", de ", ", id ", ", md" false positives)
+    private val usStateAbbrevRegex = Regex(
+        ",\\s*(?:CA|NY|MA|TX|PA|IL|WA|NC|GA|FL|MI|OH|MN|CO|CT|VA|NJ|TN|MO|AZ|OR|UT|WI|IN|LA|AL|KY|SC|OK|IA|KS|AR|NM|NE|WV|ID|HI|NH|ME|RI|MT|DE|SD|ND|AK|VT|WY|DC)(?:\\s+\\d{5}|\\b)|,\\s*MD\\s+\\d{5}\\b"
+    )
+
+    // Pass 2: Cities, regions, and flagship institutions (only used when no explicit country appeared)
+    private val cityAndRegionMatchers: List<Pair<Regex, String>> = listOf(
+        Regex("\\b(california|massachusetts|new york|new mexico|new hampshire|new jersey|texas|maryland|pennsylvania|washington|north carolina|south carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|bethesda|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|beth israel|dartmouth|cdc|nih)\\b") to "US",
+        Regex("\\b(toronto|montreal|vancouver|ottawa|quebec|ontario)\\b") to "CA",
+        Regex("\\b(unsw|nsw|sydney|melbourne|brisbane|perth|adelaide)\\b") to "AU",
+        Regex("\\b(auckland|wellington|otago)\\b") to "NZ",
+        Regex("\\b(edinburgh|glasgow|dundee|st\\.? andrews|inverness|pitlochry)\\b") to "GB-SCT",
+        Regex("\\b(cardiff|swansea|aberystwyth|snowdonia|eryri|conwy)\\b") to "GB-WLS",
+        Regex("\\b(belfast|londonderry|coleraine|antrim|giant's causeway)\\b") to "GB-NIR",
+        Regex("\\b(london|oxford|cambridge|birmingham|manchester|liverpool|bristol)\\b") to "GB",
+        Regex("\\b(berlin|munich|heidelberg)\\b") to "DE",
+        Regex("\\b(paris|lyon|marseille)\\b") to "FR",
+        Regex("\\b(rome|milan|bologna)\\b") to "IT",
+        Regex("\\b(madrid|barcelona)\\b") to "ES",
+        Regex("\\b(holland|amsterdam|rotterdam|utrecht|leiden)\\b") to "NL",
+        Regex("\\b(zurich|geneva|basel|lausanne|bern)\\b") to "CH",
+        Regex("\\b(stockholm|uppsala|gothenburg)\\b") to "SE",
+        Regex("\\b(oslo|bergen)\\b") to "NO",
+        Regex("\\b(copenhagen|aarhus)\\b") to "DK",
+        Regex("\\bhelsinki\\b") to "FI",
+        Regex("\\b(brussels|antwerp|leuven|ghent)\\b") to "BE",
+        Regex("\\b(vienna|graz|innsbruck)\\b") to "AT",
+        Regex("\\b(warsaw|krakow)\\b") to "PL",
+        Regex("\\bdublin\\b") to "IE",
+        Regex("\\b(lisbon|porto)\\b") to "PT",
+        Regex("\\b(athens|thessaloniki)\\b") to "GR",
+        Regex("\\bprague\\b") to "CZ",
+        Regex("\\bbudapest\\b") to "HU",
+        Regex("\\bbucharest\\b") to "RO",
+        Regex("\\bkyiv\\b") to "UA",
+        Regex("\\bmoscow\\b") to "RU",
+        Regex("\\btaipei\\b") to "TW",
+        Regex("\\b(beijing|shanghai|guangzhou|wuhan|shenzhen)\\b") to "CN",
+        Regex("\\b(tokyo|osaka|kyoto|nagasaki)\\b") to "JP",
+        Regex("\\bseoul\\b") to "KR",
+        Regex("\\b(new delhi|mumbai|bengaluru|bangalore|chennai|vellore)\\b") to "IN",
+        Regex("\\b(são paulo|sao paulo|rio de janeiro)\\b") to "BR",
+        Regex("\\bbuenos aires\\b") to "AR",
+        Regex("\\bsantiago\\b") to "CL",
+        Regex("\\b(bogota|bogotá|medellin)\\b") to "CO",
+        Regex("\\blima\\b") to "PE",
+        Regex("\\b(cape town|johannesburg|pretoria|durban)\\b") to "ZA",
+        Regex("\\b(lagos|ibadan|abuja)\\b") to "NG",
+        Regex("\\b(nairobi|kilifi)\\b") to "KE",
+        Regex("\\baddis ababa\\b") to "ET",
+        Regex("\\baccra\\b") to "GH",
+        Regex("\\bcairo\\b") to "EG",
+        Regex("\\b(rabat|casablanca)\\b") to "MA",
+        Regex("\\b(riyadh|jeddah)\\b") to "SA",
+        Regex("\\b(dubai|abu dhabi)\\b") to "AE",
+        Regex("\\b(istanbul|ankara)\\b") to "TR",
+        Regex("\\btehran\\b") to "IR",
+        Regex("\\bbangkok\\b") to "TH",
+        Regex("\\b(hanoi|ho chi minh)\\b") to "VN",
+        Regex("\\bjakarta\\b") to "ID",
+        Regex("\\bkuala lumpur\\b") to "MY",
+        Regex("\\bmanila\\b") to "PH",
+        Regex("\\b(karachi|islamabad|lahore)\\b") to "PK",
+        Regex("\\bdhaka\\b") to "BD",
+        Regex("\\b(kinshasa|lubumbashi)\\b") to "CD",
+        Regex("\\b(kampala|entebbe|makerere)\\b") to "UG",
+        Regex("\\b(almaty|astana|nur-sultan)\\b") to "KZ",
+        Regex("\\bantananarivo\\b") to "MG",
+        Regex("\\b(tunis|sfax)\\b") to "TN",
+        Regex("\\bbeirut\\b") to "LB",
+        Regex("\\b(dar es salaam|zanzibar|arusha|mwanza|kilimanjaro)\\b") to "TZ",
+        Regex("\\bmuscat\\b") to "OM",
+        Regex("\\bbrazzaville\\b") to "CG",
+        Regex("\\bkigali\\b") to "RW",
+        Regex("\\b(ouagadougou|bobo-dioulasso)\\b") to "BF",
+        Regex("\\b(quito|guayaquil|galapagos|galápagos)\\b") to "EC",
+        Regex("\\b(bratislava|kosice|košice)\\b") to "SK",
+        Regex("\\b(ljubljana|maribor)\\b") to "SI",
+        Regex("\\b(zagreb|rijeka|dubrovnik)\\b") to "HR",
+        Regex("\\b(ramallah|nablus|bethlehem|hebron|birzeit)\\b") to "PS"
     )
 
     private val tldMap: Map<String, String> = mapOf(
@@ -220,9 +307,28 @@ object CountryFlagColors {
     fun detectCountryCode(affiliation: String?): String? {
         if (affiliation.isNullOrBlank()) return null
         val lower = affiliation.lowercase(Locale.US)
-        for ((regex, code) in countryMatchers) {
+
+        // Pass 1: Explicit country / territory names
+        for ((regex, code) in explicitCountryMatchers) {
+            if (regex.containsMatchIn(lower)) {
+                if (code == "GB") {
+                    for ((subRegex, subCode) in ukSubNationCityMatchers) {
+                        if (subRegex.containsMatchIn(lower)) return subCode
+                    }
+                }
+                return code
+            }
+        }
+
+        // Pass 2: Case-sensitive 2-letter US state abbreviations, then cities & institutions
+        if (usStateAbbrevRegex.containsMatchIn(affiliation)) {
+            return "US"
+        }
+        for ((regex, code) in cityAndRegionMatchers) {
             if (regex.containsMatchIn(lower)) return code
         }
+
+        // Pass 3: Email domain ccTLD fallback
         val emailDomain = Regex("@[a-z0-9.-]+(\\.[a-z]{2})\\b").find(lower)?.groupValues?.getOrNull(1)
         if (emailDomain != null) {
             tldMap[emailDomain]?.let { return it }
