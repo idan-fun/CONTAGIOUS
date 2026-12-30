@@ -1345,5 +1345,41 @@ class ContagiousFeedTest {
         )
         assertEquals(listOf("a1"), searched.map { it.id })
     }
+
+    @Test
+    fun `resolveMostVisibleArticleIndex picks main card in viewport over outgoing top card`() {
+        // Header at list index 0; article 0 only has 140px left at top; article 1 fills 660px; divider at raw index 2; article 2 below
+        val visible = listOf(
+            Triple(1, -500, 640), // article 0: visible [0..140] = 140px
+            Triple(2, 160, 680),  // article 1: visible [160..840] = 680px
+            Triple(3, 860, 48),   // divider (raw index 2) -> skipped
+            Triple(4, 920, 500)   // article 2: visible [920..1000] = 80px
+        )
+        val picked = com.contagious.app.ui.screens.resolveMostVisibleArticleIndex(
+            visibleItemMetrics = visible,
+            viewportStart = 0,
+            viewportEnd = 1000,
+            headerItemCount = 1,
+            dividerIndex = 2,
+            articleCount = 4
+        )
+        assertEquals(1, picked)
+
+        // When scrolled past the divider, maps list index 4 -> article index 2 cleanly
+        val pastDivider = listOf(
+            Triple(3, -10, 48),   // divider -> skipped
+            Triple(4, 50, 700),   // article 2: visible [50..750] = 700px
+            Triple(5, 770, 500)   // article 3: visible [770..1000] = 230px
+        )
+        val pickedAfterDivider = com.contagious.app.ui.screens.resolveMostVisibleArticleIndex(
+            visibleItemMetrics = pastDivider,
+            viewportStart = 0,
+            viewportEnd = 1000,
+            headerItemCount = 1,
+            dividerIndex = 2,
+            articleCount = 4
+        )
+        assertEquals(2, pickedAfterDivider)
+    }
 }
 
