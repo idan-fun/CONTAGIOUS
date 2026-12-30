@@ -414,6 +414,7 @@ fun SavedScreen(
                                 onSave = null,
                                 onReturnToFeed = onReturnToFeed,
                                 matchedWatchlistKeywords = matchedWatchlist,
+                                highlightSearchQuery = uiState.savedSearchQuery,
                                 savedNote = uiState.savedArticleNotes[article.id],
                                 onEditNote = { editingNoteArticle = it },
                                 fontScale = config.fontScale,

@@ -881,6 +881,7 @@ fun FeedScreen(
                                         activePublicationTypeFilter = uiState.quickPublicationTypeFilter,
                                         matchedWatchlistKeywords = matchedWatchlist,
                                         onToggleWatchlistFilter = onToggleWatchlistFilter,
+                                        highlightSearchQuery = uiState.searchQuery,
                                         fontScale = config.fontScale,
                                         modifier = Modifier.animateItem()
                                     )
@@ -914,6 +915,7 @@ fun FeedScreen(
                                             activePublicationTypeFilter = uiState.quickPublicationTypeFilter,
                                             matchedWatchlistKeywords = matchedWatchlist,
                                             onToggleWatchlistFilter = onToggleWatchlistFilter,
+                                            highlightSearchQuery = uiState.searchQuery,
                                             fontScale = config.fontScale,
                                             modifier = Modifier.animateItem()
                                         )

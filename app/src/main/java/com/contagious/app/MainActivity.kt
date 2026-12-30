@@ -1,17 +1,21 @@
 package com.contagious.app
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +40,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +53,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.contagious.app.data.WatchlistDigestScheduler
 import com.contagious.app.model.BUY_ME_A_TEA_URL
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.ui.ContagiousViewModel
@@ -65,11 +72,30 @@ private enum class AppTab(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
+    private var openWatchlistRequestToken by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleLaunchIntent(intent)
         enableEdgeToEdge()
         setContent {
-            ContagiousRoot(activity = this)
+            ContagiousRoot(
+                activity = this,
+                openWatchlistRequestToken = openWatchlistRequestToken
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(WatchlistDigestScheduler.EXTRA_OPEN_WATCHLIST, false) == true) {
+            openWatchlistRequestToken++
+            intent.removeExtra(WatchlistDigestScheduler.EXTRA_OPEN_WATCHLIST)
         }
     }
 }
@@ -77,6 +103,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ContagiousRoot(
     activity: ComponentActivity,
+    openWatchlistRequestToken: Int,
     viewModel: ContagiousViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -99,20 +126,32 @@ private fun ContagiousRoot(
     }
 
     ContagiousTheme(themeMode = uiState.config.themeMode) {
-        ContagiousApp(viewModel = viewModel, isDark = isDark)
+        ContagiousApp(
+            viewModel = viewModel,
+            isDark = isDark,
+            openWatchlistRequestToken = openWatchlistRequestToken
+        )
     }
 }
 
 @Composable
 private fun ContagiousApp(
     viewModel: ContagiousViewModel,
-    isDark: Boolean
+    isDark: Boolean,
+    openWatchlistRequestToken: Int
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(AppTab.FEED) }
+
+    LaunchedEffect(openWatchlistRequestToken) {
+        if (openWatchlistRequestToken > 0) {
+            currentTab = AppTab.FEED
+            viewModel.activateWatchlistFilter()
+        }
+    }
 
     // Hoisted list states preserve scroll positions across tab switches
     val feedListState = rememberLazyListState()
@@ -219,6 +258,33 @@ private fun ContagiousApp(
             chooserTitle = "Share article",
             fallbackMessage = "Copied article link to clipboard"
         )
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.setWatchlistNotificationsEnabled(true)
+            showActionSnackbar("Daily Watchlist alerts enabled")
+        } else {
+            viewModel.setWatchlistNotificationsEnabled(false)
+            showActionSnackbar("Allow notifications in system settings to enable Watchlist alerts")
+        }
+    }
+
+    fun handleWatchlistNotificationsToggle(enabled: Boolean) {
+        if (!enabled) {
+            viewModel.setWatchlistNotificationsEnabled(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !WatchlistDigestScheduler.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.setWatchlistNotificationsEnabled(true)
+            showActionSnackbar("Daily Watchlist alerts enabled")
+        }
     }
 
     // System Back clears active search/quick-filters or returns to the Feed tab instead of exiting abruptly
@@ -401,7 +467,10 @@ private fun ContagiousApp(
                     )
                 },
                 onShareSavedArticles = { articles ->
-                    val shareText = FeedEngine.buildSavedArticlesShareText(articles)
+                    val shareText = FeedEngine.buildSavedArticlesShareText(
+                        articles = articles,
+                        notesByArticleId = uiState.savedArticleNotes
+                    )
                     sharePlainText(
                         subject = com.contagious.app.specialty.ActiveSpecialty.current.shareSavedSubject,
                         text = shareText,
@@ -434,6 +503,7 @@ private fun ContagiousApp(
                 onAddWatchlistKeyword = { viewModel.addWatchlistKeyword(it) },
                 onRemoveWatchlistKeyword = { viewModel.removeWatchlistKeyword(it) },
                 onClearWatchlistKeywords = { viewModel.clearWatchlistKeywords() },
+                onSetWatchlistNotificationsEnabled = ::handleWatchlistNotificationsToggle,
                 onSetMaxDays = { viewModel.setMaxDaysToKeep(it) },
                 onSetFontScale = { viewModel.setFontScale(it) },
                 onSetOnlyWithAbstract = { viewModel.setOnlyWithAbstract(it) },

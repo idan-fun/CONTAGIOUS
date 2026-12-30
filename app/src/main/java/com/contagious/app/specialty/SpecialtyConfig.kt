@@ -33,6 +33,16 @@ interface SpecialtyConfig {
     val userAgent: String
     val politePoolMailto: String
 
+    // Specialty UI Labels & Notification Channel (sensible defaults for new discipline apps)
+    val specialtyFilterChipLabel: String
+        get() = "$disciplineName Specialty"
+    val generalMedicineScopeBadgeLabel: String
+        get() = "$disciplineName-scoped"
+    val notificationChannelId: String
+        get() = "${id}_watchlist_digest"
+    val notificationChannelName: String
+        get() = "$appName Watchlist Digest"
+
     // Visual Assets & Remote Country Banners
     @get:DrawableRes
     val defaultBannerResId: Int

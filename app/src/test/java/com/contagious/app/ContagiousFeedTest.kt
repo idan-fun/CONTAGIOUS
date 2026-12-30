@@ -1685,6 +1685,95 @@ class ContagiousFeedTest {
             withoutCommentary.map { it.id }.toSet()
         )
     }
+
+    @Test
+    fun `findHighlightRanges finds case-insensitive non-overlapping ranges with longer term precedence`() {
+        val text = "Carbapenem-resistant Klebsiella pneumoniae and carbapenemase outbreaks."
+        val ranges = FeedEngine.findHighlightRanges(
+            text = text,
+            terms = listOf("a", "carbapenem", "carbapenemase", "Klebsiella")
+        )
+        val matchedSubstrings = ranges.map { text.substring(it) }
+        assertEquals(listOf("Carbapenem", "Klebsiella", "carbapenemase"), matchedSubstrings)
+    }
+
+    @Test
+    fun `buildSavedArticlesShareText includes personal notes when present and omits when blank`() {
+        val articles = sampleArticles.take(2)
+        val shareText = FeedEngine.buildSavedArticlesShareText(
+            articles = articles,
+            today = today,
+            notesByArticleId = mapOf(
+                "a1" to "Discuss at Friday ID conference",
+                "a2" to "   "
+            )
+        )
+        assertTrue(shareText.contains("1. ${articles[0].title}\nNote: Discuss at Friday ID conference\n${articles[0].fullTextUrl}"))
+        assertTrue(shareText.contains("2. ${articles[1].title}\n${articles[1].fullTextUrl}"))
+        assertFalse(shareText.contains("Note:    "))
+    }
+
+    @Test
+    fun `selectNewWatchlistDigestMatches returns only unseen and unnotified watchlist matches within 7 days`() {
+        val recentMatch = sampleArticles[0].copy(
+            id = "w_new",
+            title = "H5N1 Avian Influenza Surveillance",
+            publishedDateIso = today.minusDays(2).toString()
+        )
+        val alreadySeenMatch = sampleArticles[0].copy(
+            id = "w_seen",
+            title = "H5N1 Household Transmission",
+            publishedDateIso = today.minusDays(1).toString()
+        )
+        val alreadyNotifiedMatch = sampleArticles[0].copy(
+            id = "w_notified",
+            title = "H5N1 Antiviral Susceptibility",
+            publishedDateIso = today.minusDays(1).toString()
+        )
+        val staleMatch = sampleArticles[0].copy(
+            id = "w_old",
+            title = "H5N1 Retrospective Analysis",
+            publishedDateIso = today.minusDays(12).toString()
+        )
+        val nonMatch = sampleArticles[1].copy(
+            id = "w_other",
+            title = "Seasonal RSV Vaccine Trial",
+            publishedDateIso = today.minusDays(1).toString()
+        )
+
+        val config = FeedConfig(
+            selectedCategoryIds = emptySet(),
+            selectedJournalIds = emptySet(),
+            maxDaysToKeep = 30,
+            watchlistKeywords = listOf("H5N1")
+        )
+        val digest = FeedEngine.selectNewWatchlistDigestMatches(
+            articles = listOf(recentMatch, alreadySeenMatch, alreadyNotifiedMatch, staleMatch, nonMatch),
+            config = config,
+            seenArticleIds = setOf("w_seen"),
+            alreadyNotifiedIds = setOf("w_notified"),
+            today = today
+        )
+        assertEquals(listOf("w_new"), digest.map { it.id })
+
+        val emptyWatchlistDigest = FeedEngine.selectNewWatchlistDigestMatches(
+            articles = listOf(recentMatch),
+            config = config.copy(watchlistKeywords = emptyList()),
+            seenArticleIds = emptySet(),
+            alreadyNotifiedIds = emptySet(),
+            today = today
+        )
+        assertTrue(emptyWatchlistDigest.isEmpty())
+    }
+
+    @Test
+    fun `SpecialtyConfig exposes specialty journal filter labels and notification channel defaults`() {
+        val idConfig = com.contagious.app.specialty.InfectiousDiseasesConfig
+        assertEquals("ID Specialty", idConfig.specialtyFilterChipLabel)
+        assertEquals("ID-scoped", idConfig.generalMedicineScopeBadgeLabel)
+        assertEquals("infectious_diseases_watchlist_digest", idConfig.notificationChannelId)
+        assertEquals("CONTAGIOUS Watchlist Digest", idConfig.notificationChannelName)
+    }
 }
 
 

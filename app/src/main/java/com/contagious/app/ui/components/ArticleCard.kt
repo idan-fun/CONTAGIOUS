@@ -135,6 +135,7 @@ fun SwipeableArticleCard(
     activePublicationTypeFilter: String? = null,
     matchedWatchlistKeywords: List<String> = emptyList(),
     onToggleWatchlistFilter: (() -> Unit)? = null,
+    highlightSearchQuery: String = "",
     savedNote: String? = null,
     onEditNote: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
@@ -312,6 +313,7 @@ fun SwipeableArticleCard(
             activePublicationTypeFilter = activePublicationTypeFilter,
             matchedWatchlistKeywords = matchedWatchlistKeywords,
             onToggleWatchlistFilter = onToggleWatchlistFilter,
+            highlightSearchQuery = highlightSearchQuery,
             savedNote = savedNote,
             onEditNote = onEditNote,
             fontScale = fontScale
@@ -338,6 +340,7 @@ fun ArticleCard(
     activePublicationTypeFilter: String? = null,
     matchedWatchlistKeywords: List<String> = emptyList(),
     onToggleWatchlistFilter: (() -> Unit)? = null,
+    highlightSearchQuery: String = "",
     savedNote: String? = null,
     onEditNote: ((Article) -> Unit)? = null,
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
@@ -525,8 +528,36 @@ fun ArticleCard(
                     .replace(Regex("\\s+"), " ")
                     .trim()
             }
+            val searchTerms = remember(highlightSearchQuery) {
+                val trimmed = highlightSearchQuery.trim()
+                if (trimmed.length >= 2) listOf(trimmed) else emptyList()
+            }
+            val searchHighlightBg = ContagiousColors.EmeraldContainer
+            val searchHighlightFg = ContagiousColors.Emerald
+            val watchlistHighlightBg = ContagiousColors.TeaGoldSurface
+            val watchlistHighlightFg = ContagiousColors.TeaGold
+
+            val formattedTitle = remember(
+                cleanTitle,
+                searchTerms,
+                matchedWatchlistKeywords,
+                searchHighlightBg,
+                searchHighlightFg,
+                watchlistHighlightBg,
+                watchlistHighlightFg
+            ) {
+                buildHighlightedText(
+                    text = cleanTitle,
+                    searchTerms = searchTerms,
+                    watchlistTerms = matchedWatchlistKeywords,
+                    searchBg = searchHighlightBg,
+                    searchFg = searchHighlightFg,
+                    watchlistBg = watchlistHighlightBg,
+                    watchlistFg = watchlistHighlightFg
+                )
+            }
             Text(
-                text = cleanTitle,
+                text = formattedTitle,
                 color = ContagiousColors.TextPrimary,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = (17.5f * fontScale).sp,
@@ -593,6 +624,25 @@ fun ArticleCard(
             val isTldrDuplicatedInDescription = hasRealAbstract && article.description.trimStart().startsWith("Summary:")
             if (tldrText != null && !isTldrDuplicatedInDescription) {
                 Spacer(modifier = Modifier.height(10.dp))
+                val highlightedTldr = remember(
+                    tldrText,
+                    searchTerms,
+                    matchedWatchlistKeywords,
+                    searchHighlightBg,
+                    searchHighlightFg,
+                    watchlistHighlightBg,
+                    watchlistHighlightFg
+                ) {
+                    buildHighlightedText(
+                        text = tldrText,
+                        searchTerms = searchTerms,
+                        watchlistTerms = matchedWatchlistKeywords,
+                        searchBg = searchHighlightBg,
+                        searchFg = searchHighlightFg,
+                        watchlistBg = watchlistHighlightBg,
+                        watchlistFg = watchlistHighlightFg
+                    )
+                }
                 Surface(
                     color = ContagiousColors.TldrSurface,
                     shape = RoundedCornerShape(10.dp),
@@ -604,7 +654,7 @@ fun ArticleCard(
                             pushStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = ContagiousColors.Emerald))
                             append("TL;DR: ")
                             pop()
-                            append(tldrText)
+                            append(highlightedTldr)
                         },
                         color = ContagiousColors.TextPrimary,
                         fontSize = (12.8f * fontScale).sp,
@@ -614,7 +664,7 @@ fun ArticleCard(
                 }
             }
 
-            // Description / Abstract with bold section titles (or author keywords fallback)
+            // Description / Abstract with bold section titles + search/watchlist highlights
             val displayDescription = when {
                 hasRealAbstract -> article.description
                 article.keywords.isNotEmpty() -> "Keywords: ${article.keywords.joinToString(" · ")}"
@@ -623,8 +673,26 @@ fun ArticleCard(
             if (displayDescription.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 val headingColor = ContagiousColors.TextPrimary
-                val formattedDescription: AnnotatedString = remember(displayDescription, headingColor) {
-                    buildFormattedAbstract(displayDescription, headingColor)
+                val formattedDescription: AnnotatedString = remember(
+                    displayDescription,
+                    headingColor,
+                    searchTerms,
+                    matchedWatchlistKeywords,
+                    searchHighlightBg,
+                    searchHighlightFg,
+                    watchlistHighlightBg,
+                    watchlistHighlightFg
+                ) {
+                    buildFormattedAbstract(
+                        text = displayDescription,
+                        headingColor = headingColor,
+                        searchTerms = searchTerms,
+                        watchlistTerms = matchedWatchlistKeywords,
+                        searchBg = searchHighlightBg,
+                        searchFg = searchHighlightFg,
+                        watchlistBg = watchlistHighlightBg,
+                        watchlistFg = watchlistHighlightFg
+                    )
                 }
                 Text(
                     text = formattedDescription,
@@ -991,19 +1059,90 @@ private fun AuthorBadgeGroup(
     }
 }
 
-fun buildFormattedAbstract(
+fun buildHighlightedText(
     text: String,
-    headingColor: Color = DarkContagiousPalette.textPrimary
+    searchTerms: List<String> = emptyList(),
+    watchlistTerms: List<String> = emptyList(),
+    searchBg: Color = DarkContagiousPalette.emeraldContainer,
+    searchFg: Color = DarkContagiousPalette.emerald,
+    watchlistBg: Color = DarkContagiousPalette.teaGoldSurface,
+    watchlistFg: Color = DarkContagiousPalette.teaGold
 ): AnnotatedString {
-    val ranges = FeedEngine.findAbstractSectionRanges(text)
-    if (ranges.isEmpty()) return AnnotatedString(text)
+    val watchlistRanges = FeedEngine.findHighlightRanges(text, watchlistTerms)
+    val searchRanges = FeedEngine.findHighlightRanges(text, searchTerms)
+    if (watchlistRanges.isEmpty() && searchRanges.isEmpty()) return AnnotatedString(text)
     return buildAnnotatedString {
         append(text)
-        ranges.forEach { range ->
+        watchlistRanges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    background = watchlistBg,
+                    color = watchlistFg,
+                    fontWeight = FontWeight.Bold
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+        searchRanges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    background = searchBg,
+                    color = searchFg,
+                    fontWeight = FontWeight.Bold
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+    }
+}
+
+fun buildFormattedAbstract(
+    text: String,
+    headingColor: Color = DarkContagiousPalette.textPrimary,
+    searchTerms: List<String> = emptyList(),
+    watchlistTerms: List<String> = emptyList(),
+    searchBg: Color = DarkContagiousPalette.emeraldContainer,
+    searchFg: Color = DarkContagiousPalette.emerald,
+    watchlistBg: Color = DarkContagiousPalette.teaGoldSurface,
+    watchlistFg: Color = DarkContagiousPalette.teaGold
+): AnnotatedString {
+    val headingRanges = FeedEngine.findAbstractSectionRanges(text)
+    val watchlistRanges = FeedEngine.findHighlightRanges(text, watchlistTerms)
+    val searchRanges = FeedEngine.findHighlightRanges(text, searchTerms)
+    if (headingRanges.isEmpty() && watchlistRanges.isEmpty() && searchRanges.isEmpty()) {
+        return AnnotatedString(text)
+    }
+    return buildAnnotatedString {
+        append(text)
+        headingRanges.forEach { range ->
             addStyle(
                 style = SpanStyle(
                     fontWeight = FontWeight.Bold,
                     color = headingColor
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+        watchlistRanges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    background = watchlistBg,
+                    color = watchlistFg,
+                    fontWeight = FontWeight.Bold
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+        searchRanges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    background = searchBg,
+                    color = searchFg,
+                    fontWeight = FontWeight.Bold
                 ),
                 start = range.first,
                 end = range.last + 1

@@ -29,6 +29,8 @@ object InfectiousDiseasesConfig : SpecialtyConfig {
     override val politePoolMailto: String = "contagious.app@users.noreply.github.com"
     override val userAgent: String =
         "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed; mailto:$politePoolMailto)"
+    override val specialtyFilterChipLabel: String = "ID Specialty"
+    override val generalMedicineScopeBadgeLabel: String = "ID-scoped"
 
     override val defaultBannerResId: Int = R.drawable.contagious_top_banner
     override val bannerContentDescription: String = "CONTAGIOUS — Infectious Diseases Research"
