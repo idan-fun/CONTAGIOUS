@@ -97,10 +97,16 @@ private val FONT_PRESETS = listOf(
     1.30f to "XL (130%)"
 )
 
-private enum class JournalViewFilter(val label: String) {
-    ALL("All"),
-    OPEN_ACCESS("Open Access"),
-    ID_SPECIALTY("ID Specialty")
+private enum class JournalViewFilter {
+    ALL,
+    OPEN_ACCESS,
+    SPECIALTY;
+
+    fun displayLabel(specialtyLabel: String): String = when (this) {
+        ALL -> "All"
+        OPEN_ACCESS -> "Open Access"
+        SPECIALTY -> specialtyLabel
+    }
 }
 
 // Quadratic slider mapping gives fine control over short retention windows (1–30d) while spanning 1..365d
@@ -131,6 +137,7 @@ fun ConfigScreen(
     onAddWatchlistKeyword: (String) -> Unit = {},
     onRemoveWatchlistKeyword: (String) -> Unit = {},
     onClearWatchlistKeywords: () -> Unit = {},
+    onSetWatchlistNotificationsEnabled: (Boolean) -> Unit = {},
     onSetMaxDays: (Int) -> Unit,
     onSetFontScale: (Float) -> Unit,
     onSetOnlyWithAbstract: (Boolean) -> Unit,
@@ -174,7 +181,7 @@ fun ConfigScreen(
             val matchesFilter = when (journalViewFilter) {
                 JournalViewFilter.ALL -> true
                 JournalViewFilter.OPEN_ACCESS -> j.isOpenAccess
-                JournalViewFilter.ID_SPECIALTY -> !j.isGeneralMedicine
+                JournalViewFilter.SPECIALTY -> !j.isGeneralMedicine
             }
             val matchesQuery = q.isEmpty() ||
                 j.name.lowercase().contains(q) ||
@@ -745,6 +752,65 @@ fun ConfigScreen(
                             fontSize = 12.sp
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val hasKeywords = config.watchlistKeywords.isNotEmpty()
+                    val notificationsChecked = config.watchlistNotificationsEnabled && hasKeywords
+                    Surface(
+                        color = ContagiousColors.SurfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (notificationsChecked) ContagiousColors.TeaGold.copy(alpha = 0.55f) else ContagiousColors.SurfaceBorder
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .toggleable(
+                                    value = notificationsChecked,
+                                    enabled = hasKeywords,
+                                    role = Role.Switch,
+                                    onValueChange = onSetWatchlistNotificationsEnabled
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Daily Watchlist alert",
+                                    color = if (hasKeywords) ContagiousColors.TextPrimary else ContagiousColors.TextMuted,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (hasKeywords) {
+                                        "Quiet daily check — notifies only when new papers match your pinned keywords"
+                                    } else {
+                                        "Pin at least one keyword above to enable daily alerts"
+                                    },
+                                    color = ContagiousColors.TextMuted,
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = notificationsChecked,
+                                onCheckedChange = null,
+                                enabled = hasKeywords,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = ContagiousColors.OnTeaGold,
+                                    checkedTrackColor = ContagiousColors.TeaGold,
+                                    uncheckedThumbColor = ContagiousColors.TextMuted,
+                                    uncheckedTrackColor = ContagiousColors.Surface,
+                                    uncheckedBorderColor = ContagiousColors.SurfaceBorder
+                                )
+                            )
+                        }
+                    }
                 }
             }
 
@@ -896,8 +962,9 @@ fun ConfigScreen(
                                         .clip(RoundedCornerShape(999.dp))
                                         .clickable(role = Role.Tab) { journalViewFilter = vf }
                                 ) {
+                                    val specialtyChipLabel = com.contagious.app.specialty.ActiveSpecialty.current.specialtyFilterChipLabel
                                     Text(
-                                        text = vf.label,
+                                        text = vf.displayLabel(specialtyChipLabel),
                                         color = if (isSelected) ContagiousColors.Sky else ContagiousColors.TextSecondary,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -977,11 +1044,12 @@ fun ConfigScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            val scopeBadgeLabel = com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeBadgeLabel
                                             Text(
                                                 text = buildString {
                                                     append(journal.publisher)
                                                     if (journal.isOpenAccess) append(" · Open Access")
-                                                    if (journal.isGeneralMedicine) append(" · ID-scoped")
+                                                    if (journal.isGeneralMedicine) append(" · $scopeBadgeLabel")
                                                 },
                                                 color = ContagiousColors.TextMuted,
                                                 fontSize = 11.5.sp,

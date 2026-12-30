@@ -119,7 +119,8 @@ data class FeedConfig(
     val onlyWithAbstract: Boolean = false,
     val hideLettersAndEditorials: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val watchlistKeywords: List<String> = emptyList()
+    val watchlistKeywords: List<String> = emptyList(),
+    val watchlistNotificationsEnabled: Boolean = false
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
@@ -311,6 +312,29 @@ object FeedEngine {
         }
     }
 
+    /**
+     * Selects newly published, unseen, and not-yet-notified articles matching the user's
+     * pinned [FeedConfig.watchlistKeywords] for the opt-in daily digest notification.
+     */
+    fun selectNewWatchlistDigestMatches(
+        articles: List<Article>,
+        config: FeedConfig,
+        seenArticleIds: Set<String>,
+        alreadyNotifiedIds: Set<String>,
+        today: LocalDate = LocalDate.now()
+    ): List<Article> {
+        if (config.watchlistKeywords.isEmpty()) return emptyList()
+        val digestConfig = config.copy(maxDaysToKeep = minOf(config.maxDaysToKeep, 7))
+        return processFeed(
+            articles = articles,
+            config = digestConfig,
+            today = today,
+            onlyWatchlistMatches = true
+        ).filter { article ->
+            article.id !in seenArticleIds && article.id !in alreadyNotifiedIds
+        }
+    }
+
     fun filterAndSortSaved(
         articles: List<Article>,
         sortOption: SortOption,
@@ -482,11 +506,13 @@ object FeedEngine {
     }
 
     /**
-     * Builds a clean, WhatsApp-friendly plain-text list of saved articles (title + clickable URL).
+     * Builds a clean, WhatsApp-friendly plain-text list of saved articles (title, optional
+     * personal note, and clickable URL).
      */
     fun buildSavedArticlesShareText(
         articles: List<Article>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        notesByArticleId: Map<String, String> = emptyMap()
     ): String {
         if (articles.isEmpty()) return ""
         return buildString {
@@ -494,12 +520,52 @@ object FeedEngine {
             appendLine()
             articles.forEachIndexed { index, article ->
                 appendLine("${index + 1}. ${article.title.trim()}")
+                val note = notesByArticleId[article.id]?.trim()?.takeIf { it.isNotEmpty() }
+                if (note != null) {
+                    appendLine("Note: $note")
+                }
                 appendLine(article.fullTextUrl.trim())
                 if (index < articles.lastIndex) {
                     appendLine()
                 }
             }
         }.trimEnd()
+    }
+
+    /**
+     * Finds non-overlapping, case-insensitive character ranges for all [terms] inside [text].
+     * Longer terms take precedence when substrings overlap.
+     */
+    fun findHighlightRanges(text: String, terms: List<String>): List<IntRange> {
+        if (text.isBlank() || terms.isEmpty()) return emptyList()
+        val cleaned = terms
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinctBy { it.lowercase() }
+            .sortedByDescending { it.length }
+        if (cleaned.isEmpty()) return emptyList()
+
+        val lowerText = text.lowercase()
+        val rawRanges = mutableListOf<IntRange>()
+        for (term in cleaned) {
+            val lowerTerm = term.lowercase()
+            var start = lowerText.indexOf(lowerTerm, 0)
+            while (start >= 0) {
+                rawRanges.add(start until (start + lowerTerm.length))
+                start = lowerText.indexOf(lowerTerm, start + lowerTerm.length)
+            }
+        }
+        if (rawRanges.isEmpty()) return emptyList()
+
+        val sorted = rawRanges.sortedWith(compareBy<IntRange> { it.first }.thenByDescending { it.last })
+        val merged = mutableListOf<IntRange>()
+        for (range in sorted) {
+            val prev = merged.lastOrNull()
+            if (prev == null || range.first > prev.last) {
+                merged.add(range)
+            }
+        }
+        return merged
     }
 
     fun formatRelativeAge(publishedDateIso: String, today: LocalDate = LocalDate.now()): String {

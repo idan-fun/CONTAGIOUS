@@ -105,6 +105,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             val initialNotes = prefs.loadSavedNotes()
             _savedNotes.value = initialNotes
             val initialConfig = prefs.configFlow.first()
+            com.contagious.app.data.WatchlistDigestScheduler.syncSchedule(getApplication(), initialConfig)
             applyState(
                 config = initialConfig,
                 articles = _rawArticles.value,
@@ -124,6 +125,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
 
             launch {
                 prefs.configFlow.collect { latestConfig ->
+                    com.contagious.app.data.WatchlistDigestScheduler.syncSchedule(getApplication(), latestConfig)
                     applyState(
                         config = latestConfig,
                         articles = _rawArticles.value,
@@ -314,18 +316,22 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         enrichAuthorsJob = launchEnrichment(articles, persistCache)
     }
 
-    private fun applyState(
-        config: FeedConfig = _uiState.value.config,
-        articles: List<Article> = _rawArticles.value,
-        saved: List<Article> = _savedArticles.value,
-        savedNotes: Map<String, String> = _savedNotes.value,
-        searchQuery: String = _uiState.value.searchQuery,
-        savedSearchQuery: String = _uiState.value.savedSearchQuery,
-        quickJournalId: String? = _uiState.value.quickJournalFilterId,
-        quickCategoryId: String? = _uiState.value.quickCategoryFilterId,
-        quickPublicationType: String? = _uiState.value.quickPublicationTypeFilter,
-        onlyWatchlist: Boolean = _uiState.value.isWatchlistFilterActive
-    ) {
+    private data class FeedSnapshot(
+        val visibleArticles: List<Article>,
+        val dividerIndex: Int?,
+        val effectiveWatchlistFilter: Boolean,
+        val watchlistMatchCount: Int
+    )
+
+    private fun computeFeedSnapshot(
+        articles: List<Article>,
+        config: FeedConfig,
+        searchQuery: String,
+        quickJournalId: String?,
+        quickCategoryId: String?,
+        quickPublicationType: String?,
+        onlyWatchlist: Boolean
+    ): FeedSnapshot {
         val effectiveWatchlistFilter = onlyWatchlist && config.watchlistKeywords.isNotEmpty()
         val baseProcessed = FeedEngine.processFeed(
             articles = articles,
@@ -364,6 +370,35 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 searchQuery = searchQuery
             )
         }
+        return FeedSnapshot(
+            visibleArticles = processed,
+            dividerIndex = dividerIndex,
+            effectiveWatchlistFilter = effectiveWatchlistFilter,
+            watchlistMatchCount = watchlistMatches
+        )
+    }
+
+    private fun applyState(
+        config: FeedConfig = _uiState.value.config,
+        articles: List<Article> = _rawArticles.value,
+        saved: List<Article> = _savedArticles.value,
+        savedNotes: Map<String, String> = _savedNotes.value,
+        searchQuery: String = _uiState.value.searchQuery,
+        savedSearchQuery: String = _uiState.value.savedSearchQuery,
+        quickJournalId: String? = _uiState.value.quickJournalFilterId,
+        quickCategoryId: String? = _uiState.value.quickCategoryFilterId,
+        quickPublicationType: String? = _uiState.value.quickPublicationTypeFilter,
+        onlyWatchlist: Boolean = _uiState.value.isWatchlistFilterActive
+    ) {
+        val snapshot = computeFeedSnapshot(
+            articles = articles,
+            config = config,
+            searchQuery = searchQuery,
+            quickJournalId = quickJournalId,
+            quickCategoryId = quickCategoryId,
+            quickPublicationType = quickPublicationType,
+            onlyWatchlist = onlyWatchlist
+        )
         val filteredSaved = FeedEngine.filterAndSortSaved(
             articles = saved,
             sortOption = config.savedSortOption,
@@ -373,8 +408,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update {
             it.copy(
                 config = config,
-                visibleArticles = processed,
-                previouslyShownDividerIndex = dividerIndex,
+                visibleArticles = snapshot.visibleArticles,
+                previouslyShownDividerIndex = snapshot.dividerIndex,
                 savedArticles = filteredSaved,
                 savedArticleNotes = savedNotes,
                 totalSavedCount = saved.size,
@@ -382,8 +417,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 quickJournalFilterId = quickJournalId,
                 quickCategoryFilterId = quickCategoryId,
                 quickPublicationTypeFilter = quickPublicationType,
-                isWatchlistFilterActive = effectiveWatchlistFilter,
-                watchlistMatchCount = watchlistMatches,
+                isWatchlistFilterActive = snapshot.effectiveWatchlistFilter,
+                watchlistMatchCount = snapshot.watchlistMatchCount,
                 totalFetchedCount = articles.size,
                 searchQuery = searchQuery
             )
@@ -432,49 +467,21 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 val currentUi = _uiState.value
                 val latestConfig = currentUi.config
                 val latestSearch = currentUi.searchQuery
-                val effectiveWatchlist = currentUi.isWatchlistFilterActive && latestConfig.watchlistKeywords.isNotEmpty()
-                val baseProcessed = FeedEngine.processFeed(
+                val snapshot = computeFeedSnapshot(
                     articles = mergedArticles,
                     config = latestConfig,
                     searchQuery = latestSearch,
                     quickJournalId = currentUi.quickJournalFilterId,
                     quickCategoryId = currentUi.quickCategoryFilterId,
                     quickPublicationType = currentUi.quickPublicationTypeFilter,
-                    onlyWatchlistMatches = false
+                    onlyWatchlist = currentUi.isWatchlistFilterActive
                 )
-                val watchlistMatches = if (latestConfig.watchlistKeywords.isEmpty()) {
-                    0
-                } else {
-                    baseProcessed.count { article ->
-                        FeedEngine.findMatchedWatchlistKeywords(article, latestConfig.watchlistKeywords).isNotEmpty()
-                    }
-                }
-                val processed = if (effectiveWatchlist) {
-                    baseProcessed.filter { article ->
-                        FeedEngine.findMatchedWatchlistKeywords(article, latestConfig.watchlistKeywords).isNotEmpty()
-                    }
-                } else {
-                    baseProcessed
-                }
-                val hasQuickFilter = !currentUi.quickJournalFilterId.isNullOrBlank() ||
-                    !currentUi.quickCategoryFilterId.isNullOrBlank() ||
-                    !currentUi.quickPublicationTypeFilter.isNullOrBlank() ||
-                    effectiveWatchlist
-                val dividerIndex = if (hasQuickFilter) {
-                    null
-                } else {
-                    FeedEngine.findPreviouslyShownDividerIndex(
-                        visibleArticles = processed,
-                        previouslySeenIds = sessionPreviouslySeenIds,
-                        sortOption = latestConfig.sortOption,
-                        searchQuery = latestSearch
-                    )
-                }
                 _uiState.update {
                     it.copy(
-                        visibleArticles = processed,
-                        previouslyShownDividerIndex = dividerIndex,
-                        watchlistMatchCount = watchlistMatches,
+                        visibleArticles = snapshot.visibleArticles,
+                        previouslyShownDividerIndex = snapshot.dividerIndex,
+                        isWatchlistFilterActive = snapshot.effectiveWatchlistFilter,
+                        watchlistMatchCount = snapshot.watchlistMatchCount,
                         totalFetchedCount = mergedArticles.size,
                         totalHits = progress.totalHits,
                         isLoading = false,
@@ -580,51 +587,23 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     _rawArticles.value = mergedArticles
                     lastFetchedSignature = sig
 
-                    val effectiveWatchlist = currentUi.isWatchlistFilterActive && latestConfig.watchlistKeywords.isNotEmpty()
-                    val baseProcessed = FeedEngine.processFeed(
+                    val snapshot = computeFeedSnapshot(
                         articles = mergedArticles,
                         config = latestConfig,
                         searchQuery = latestSearch,
                         quickJournalId = currentUi.quickJournalFilterId,
                         quickCategoryId = currentUi.quickCategoryFilterId,
                         quickPublicationType = currentUi.quickPublicationTypeFilter,
-                        onlyWatchlistMatches = false
+                        onlyWatchlist = currentUi.isWatchlistFilterActive
                     )
-                    val watchlistMatches = if (latestConfig.watchlistKeywords.isEmpty()) {
-                        0
-                    } else {
-                        baseProcessed.count { article ->
-                            FeedEngine.findMatchedWatchlistKeywords(article, latestConfig.watchlistKeywords).isNotEmpty()
-                        }
-                    }
-                    val processed = if (effectiveWatchlist) {
-                        baseProcessed.filter { article ->
-                            FeedEngine.findMatchedWatchlistKeywords(article, latestConfig.watchlistKeywords).isNotEmpty()
-                        }
-                    } else {
-                        baseProcessed
-                    }
-                    val hasQuickFilter = !currentUi.quickJournalFilterId.isNullOrBlank() ||
-                        !currentUi.quickCategoryFilterId.isNullOrBlank() ||
-                        !currentUi.quickPublicationTypeFilter.isNullOrBlank() ||
-                        effectiveWatchlist
-                    val dividerIndex = if (hasQuickFilter) {
-                        null
-                    } else {
-                        FeedEngine.findPreviouslyShownDividerIndex(
-                            visibleArticles = processed,
-                            previouslySeenIds = sessionPreviouslySeenIds,
-                            sortOption = latestConfig.sortOption,
-                            searchQuery = latestSearch
-                        )
-                    }
                     _uiState.update { state ->
                         val nextNewIds = if (isAtTop) emptySet() else state.newArticleIds + newlyAddedIds
                         val nextToken = if (isAtTop) state.pendingScrollToTopToken + 1 else state.pendingScrollToTopToken
                         state.copy(
-                            visibleArticles = processed,
-                            previouslyShownDividerIndex = dividerIndex,
-                            watchlistMatchCount = watchlistMatches,
+                            visibleArticles = snapshot.visibleArticles,
+                            previouslyShownDividerIndex = snapshot.dividerIndex,
+                            isWatchlistFilterActive = snapshot.effectiveWatchlistFilter,
+                            watchlistMatchCount = snapshot.watchlistMatchCount,
                             totalFetchedCount = mergedArticles.size,
                             totalHits = maxOf(state.totalHits, progress.totalHits),
                             isOfflineSample = false,
@@ -761,6 +740,17 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     fun toggleWatchlistFilter() {
         if (_uiState.value.config.watchlistKeywords.isEmpty()) return
         applyState(onlyWatchlist = !_uiState.value.isWatchlistFilterActive)
+    }
+
+    fun activateWatchlistFilter() {
+        if (_uiState.value.config.watchlistKeywords.isEmpty()) return
+        applyState(onlyWatchlist = true)
+    }
+
+    fun setWatchlistNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.updateWatchlistNotificationsEnabled(enabled)
+        }
     }
 
     fun clearQuickFilters() {

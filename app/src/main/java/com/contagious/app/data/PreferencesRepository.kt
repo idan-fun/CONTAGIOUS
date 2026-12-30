@@ -54,6 +54,8 @@ class PreferencesRepository(private val context: Context) {
         val ONLY_WITH_ABSTRACT = booleanPreferencesKey("only_with_abstract")
         val HIDE_LETTERS_AND_EDITORIALS = booleanPreferencesKey("hide_letters_and_editorials")
         val WATCHLIST_KEYWORDS_JSON = stringPreferencesKey("watchlist_keywords_json")
+        val WATCHLIST_NOTIFICATIONS_ENABLED = booleanPreferencesKey("watchlist_notifications_enabled")
+        val NOTIFIED_WATCHLIST_ARTICLE_IDS = stringSetPreferencesKey("notified_watchlist_article_ids")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
 
@@ -102,6 +104,7 @@ class PreferencesRepository(private val context: Context) {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
+        val watchlistNotificationsEnabled = prefs[Keys.WATCHLIST_NOTIFICATIONS_ENABLED] ?: false
 
         FeedConfig(
             selectedCategoryIds = categories,
@@ -115,7 +118,8 @@ class PreferencesRepository(private val context: Context) {
             onlyWithAbstract = onlyWithAbstract,
             hideLettersAndEditorials = hideLettersAndEditorials,
             themeMode = themeMode,
-            watchlistKeywords = watchlistKeywords
+            watchlistKeywords = watchlistKeywords,
+            watchlistNotificationsEnabled = watchlistNotificationsEnabled
         )
     }
 
@@ -233,6 +237,25 @@ class PreferencesRepository(private val context: Context) {
     suspend fun clearWatchlistKeywords() {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.WATCHLIST_KEYWORDS_JSON] = "[]"
+        }
+    }
+
+    suspend fun updateWatchlistNotificationsEnabled(enabled: Boolean) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.WATCHLIST_NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun loadNotifiedWatchlistArticleIds(): Set<String> {
+        return context.contagiousDataStore.data.first()[Keys.NOTIFIED_WATCHLIST_ARTICLE_IDS] ?: emptySet()
+    }
+
+    suspend fun markWatchlistArticlesNotified(articleIds: Set<String>) {
+        if (articleIds.isEmpty()) return
+        context.contagiousDataStore.edit { prefs ->
+            val current = prefs[Keys.NOTIFIED_WATCHLIST_ARTICLE_IDS] ?: emptySet()
+            val merged = (articleIds + current).take(1000).toSet()
+            prefs[Keys.NOTIFIED_WATCHLIST_ARTICLE_IDS] = merged
         }
     }
 
