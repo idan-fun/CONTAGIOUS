@@ -226,6 +226,7 @@ private fun ContagiousApp(
         uiState.searchQuery.isNotBlank() ||
             uiState.quickJournalFilterId != null ||
             uiState.quickCategoryFilterId != null ||
+            uiState.quickPublicationTypeFilter != null ||
             uiState.isWatchlistFilterActive
         )
     val hasActiveSavedSearch = currentTab == AppTab.SAVED && uiState.savedSearchQuery.isNotBlank()
@@ -240,6 +241,7 @@ private fun ContagiousApp(
             uiState.searchQuery.isNotBlank() -> viewModel.updateSearchQuery("")
             uiState.quickJournalFilterId != null ||
                 uiState.quickCategoryFilterId != null ||
+                uiState.quickPublicationTypeFilter != null ||
                 uiState.isWatchlistFilterActive -> viewModel.clearQuickFilters()
         }
     }
@@ -354,6 +356,7 @@ private fun ContagiousApp(
                 },
                 onToggleQuickJournal = { viewModel.toggleQuickJournalFilter(it) },
                 onToggleQuickCategory = { viewModel.toggleQuickCategoryFilter(it) },
+                onToggleQuickPublicationType = { viewModel.toggleQuickPublicationTypeFilter(it) },
                 onToggleWatchlistFilter = { viewModel.toggleWatchlistFilter() },
                 onClearQuickFilters = { viewModel.clearQuickFilters() },
                 onRestoreRemoved = { viewModel.restoreAllRemovedArticles() },
@@ -434,6 +437,7 @@ private fun ContagiousApp(
                 onSetMaxDays = { viewModel.setMaxDaysToKeep(it) },
                 onSetFontScale = { viewModel.setFontScale(it) },
                 onSetOnlyWithAbstract = { viewModel.setOnlyWithAbstract(it) },
+                onSetHideLettersAndEditorials = { viewModel.setHideLettersAndEditorials(it) },
                 onSetThemeMode = { viewModel.setThemeMode(it) },
                 onRestoreRemoved = {
                     viewModel.restoreAllRemovedArticles()

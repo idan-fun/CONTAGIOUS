@@ -101,6 +101,7 @@ import com.contagious.app.ui.components.ArticleCardSkeleton
 import com.contagious.app.ui.components.FloatingBackToTopButton
 import com.contagious.app.ui.components.SortBar
 import com.contagious.app.ui.components.SwipeableArticleCard
+import com.contagious.app.ui.components.evidenceBadgeColors
 import com.contagious.app.ui.theme.ContagiousColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -121,6 +122,7 @@ fun FeedScreen(
     onRemoveArticle: (Article) -> Unit,
     onToggleQuickJournal: (String) -> Unit = {},
     onToggleQuickCategory: (String) -> Unit = {},
+    onToggleQuickPublicationType: (String) -> Unit = {},
     onToggleWatchlistFilter: () -> Unit = {},
     onClearQuickFilters: () -> Unit = {},
     onRestoreRemoved: () -> Unit,
@@ -295,6 +297,7 @@ fun FeedScreen(
     }
     val hasQuickFilters = uiState.quickJournalFilterId != null ||
         uiState.quickCategoryFilterId != null ||
+        uiState.quickPublicationTypeFilter != null ||
         uiState.isWatchlistFilterActive
 
     Column(
@@ -597,12 +600,13 @@ fun FeedScreen(
                                         )
                                     }
 
-                                    // Active quick-filter chips (watchlist toggle + journal/category quick filters)
+                                    // Active quick-filter chips (watchlist toggle + journal/category/study-type quick filters)
                                     val showQuickFilterBar = hasQuickFilters || config.watchlistKeywords.isNotEmpty()
                                     if (showQuickFilterBar) {
                                         val activeFilterCount = listOf(
                                             uiState.quickJournalFilterId != null,
                                             uiState.quickCategoryFilterId != null,
+                                            uiState.quickPublicationTypeFilter != null,
                                             uiState.isWatchlistFilterActive
                                         ).count { it }
                                         FlowRow(
@@ -678,6 +682,15 @@ fun FeedScreen(
                                                     accentColor = ContagiousColors.Emerald,
                                                     containerColor = ContagiousColors.EmeraldContainer,
                                                     onClear = { onToggleQuickCategory(cId) }
+                                                )
+                                            }
+                                            uiState.quickPublicationTypeFilter?.let { pubType ->
+                                                val (badgeBg, badgeFg) = evidenceBadgeColors(pubType, ContagiousColors.IsDark)
+                                                QuickFilterPill(
+                                                    label = "Type: $pubType",
+                                                    accentColor = badgeFg,
+                                                    containerColor = badgeBg,
+                                                    onClear = { onToggleQuickPublicationType(pubType) }
                                                 )
                                             }
                                             if (activeFilterCount >= 2) {
@@ -778,7 +791,7 @@ fun FeedScreen(
                                             }
                                             val subtitle = when {
                                                 uiState.searchQuery.isNotBlank() -> "Try a broader keyword or clear the search filter."
-                                                hasQuickFilters -> "Clear the active journal, topic, or watchlist filter to see the full feed."
+                                                hasQuickFilters -> "Clear the active journal, topic, study-type, or watchlist filter to see the full feed."
                                                 else -> "Try increasing the maximum days to keep, selecting additional journals or categories, or restoring removed entries."
                                             }
                                             Text(
@@ -862,8 +875,10 @@ fun FeedScreen(
                                         onSave = onSaveArticle,
                                         onFilterByJournal = onToggleQuickJournal,
                                         onFilterByCategory = onToggleQuickCategory,
+                                        onFilterByPublicationType = onToggleQuickPublicationType,
                                         activeJournalFilterId = uiState.quickJournalFilterId,
                                         activeCategoryFilterId = uiState.quickCategoryFilterId,
+                                        activePublicationTypeFilter = uiState.quickPublicationTypeFilter,
                                         matchedWatchlistKeywords = matchedWatchlist,
                                         onToggleWatchlistFilter = onToggleWatchlistFilter,
                                         fontScale = config.fontScale,
@@ -893,8 +908,10 @@ fun FeedScreen(
                                             onSave = onSaveArticle,
                                             onFilterByJournal = onToggleQuickJournal,
                                             onFilterByCategory = onToggleQuickCategory,
+                                            onFilterByPublicationType = onToggleQuickPublicationType,
                                             activeJournalFilterId = uiState.quickJournalFilterId,
                                             activeCategoryFilterId = uiState.quickCategoryFilterId,
+                                            activePublicationTypeFilter = uiState.quickPublicationTypeFilter,
                                             matchedWatchlistKeywords = matchedWatchlist,
                                             onToggleWatchlistFilter = onToggleWatchlistFilter,
                                             fontScale = config.fontScale,

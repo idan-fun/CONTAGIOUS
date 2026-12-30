@@ -52,6 +52,7 @@ class PreferencesRepository(private val context: Context) {
         val SEEN_ARTICLE_IDS = stringSetPreferencesKey("seen_article_ids")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val ONLY_WITH_ABSTRACT = booleanPreferencesKey("only_with_abstract")
+        val HIDE_LETTERS_AND_EDITORIALS = booleanPreferencesKey("hide_letters_and_editorials")
         val WATCHLIST_KEYWORDS_JSON = stringPreferencesKey("watchlist_keywords_json")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
@@ -94,6 +95,7 @@ class PreferencesRepository(private val context: Context) {
         val fontScale = (prefs[Keys.FONT_SCALE] ?: FeedConfig.DEFAULT_FONT_SCALE)
             .coerceIn(FeedConfig.MIN_FONT_SCALE, FeedConfig.MAX_FONT_SCALE)
         val onlyWithAbstract = prefs[Keys.ONLY_WITH_ABSTRACT] ?: false
+        val hideLettersAndEditorials = prefs[Keys.HIDE_LETTERS_AND_EDITORIALS] ?: false
         val watchlistKeywords = prefs[Keys.WATCHLIST_KEYWORDS_JSON]
             ?.let { raw -> runCatching { json.decodeFromString<List<String>>(raw) }.getOrNull() }
             .orEmpty()
@@ -111,6 +113,7 @@ class PreferencesRepository(private val context: Context) {
             savedArticleIds = savedIds,
             fontScale = fontScale,
             onlyWithAbstract = onlyWithAbstract,
+            hideLettersAndEditorials = hideLettersAndEditorials,
             themeMode = themeMode,
             watchlistKeywords = watchlistKeywords
         )
@@ -264,6 +267,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateOnlyWithAbstract(onlyWithAbstract: Boolean) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.ONLY_WITH_ABSTRACT] = onlyWithAbstract
+        }
+    }
+
+    suspend fun updateHideLettersAndEditorials(hide: Boolean) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.HIDE_LETTERS_AND_EDITORIALS] = hide
         }
     }
 
