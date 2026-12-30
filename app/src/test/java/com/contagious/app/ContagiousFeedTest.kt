@@ -1613,6 +1613,25 @@ class ContagiousFeedTest {
         )
         assertTrue(noMatch.isEmpty())
     }
+
+    @Test
+    fun `shouldCommitCardSwipe blocks short flings and requires deliberate drag fraction`() {
+        val width = 1000
+        // Accidental short horizontal flicks during vertical scroll must not commit
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(0f, width))
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(120f, width))
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(449f, width))
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(-449f, width))
+
+        // Deliberate drags (>= 45% of card width) commit in both LTR and RTL directions
+        assertTrue(com.contagious.app.ui.components.shouldCommitCardSwipe(450f, width))
+        assertTrue(com.contagious.app.ui.components.shouldCommitCardSwipe(620f, width))
+        assertTrue(com.contagious.app.ui.components.shouldCommitCardSwipe(-450f, width))
+
+        // Guard against unmeasured layout or non-finite offsets
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(500f, 0))
+        assertFalse(com.contagious.app.ui.components.shouldCommitCardSwipe(Float.NaN, width))
+    }
 }
 
 
