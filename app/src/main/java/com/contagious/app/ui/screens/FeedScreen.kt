@@ -65,7 +65,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -279,11 +278,9 @@ fun FeedScreen(
             activeBannerCountry = null
         }
     }
-    val countryBannerBitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        key1 = activeBannerCountry
-    ) {
-        value = CountryBannerLoader.loadBannerForCountry(context, activeBannerCountry)
+    var countryBannerBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(activeBannerCountry) {
+        countryBannerBitmap = CountryBannerLoader.loadBannerForCountry(context, activeBannerCountry)
     }
 
     val activeJournalCount = if (config.selectedJournalIds.isEmpty()) {
