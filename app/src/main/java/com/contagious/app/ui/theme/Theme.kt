@@ -204,56 +204,56 @@ val ContagiousTypography = Typography(
     )
 )
 
-private val ContagiousDarkScheme = darkColorScheme(
-    primary = DarkContagiousPalette.emerald,
-    onPrimary = DarkContagiousPalette.onEmerald,
-    primaryContainer = DarkContagiousPalette.emeraldContainer,
+private fun buildDarkScheme(palette: ContagiousColorPalette) = darkColorScheme(
+    primary = palette.emerald,
+    onPrimary = palette.onEmerald,
+    primaryContainer = palette.emeraldContainer,
     onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = DarkContagiousPalette.sky,
-    onSecondary = DarkContagiousPalette.onSky,
-    secondaryContainer = DarkContagiousPalette.skyContainer,
+    secondary = palette.sky,
+    onSecondary = palette.onSky,
+    secondaryContainer = palette.skyContainer,
     onSecondaryContainer = Color(0xFFBAE6FD),
-    tertiary = DarkContagiousPalette.teaGold,
-    onTertiary = DarkContagiousPalette.onTeaGold,
-    tertiaryContainer = DarkContagiousPalette.teaGoldSurface,
-    onTertiaryContainer = DarkContagiousPalette.onTeaGoldSurface,
-    error = DarkContagiousPalette.crimson,
+    tertiary = palette.teaGold,
+    onTertiary = palette.onTeaGold,
+    tertiaryContainer = palette.teaGoldSurface,
+    onTertiaryContainer = palette.onTeaGoldSurface,
+    error = palette.crimson,
     onError = Color.White,
-    errorContainer = DarkContagiousPalette.crimsonSoft,
-    onErrorContainer = DarkContagiousPalette.onCrimsonSoft,
-    background = DarkContagiousPalette.canvas,
-    onBackground = DarkContagiousPalette.textPrimary,
-    surface = DarkContagiousPalette.surface,
-    onSurface = DarkContagiousPalette.textPrimary,
-    surfaceVariant = DarkContagiousPalette.surfaceElevated,
-    onSurfaceVariant = DarkContagiousPalette.textSecondary,
-    outline = DarkContagiousPalette.surfaceBorder
+    errorContainer = palette.crimsonSoft,
+    onErrorContainer = palette.onCrimsonSoft,
+    background = palette.canvas,
+    onBackground = palette.textPrimary,
+    surface = palette.surface,
+    onSurface = palette.textPrimary,
+    surfaceVariant = palette.surfaceElevated,
+    onSurfaceVariant = palette.textSecondary,
+    outline = palette.surfaceBorder
 )
 
-private val ContagiousLightScheme = lightColorScheme(
-    primary = LightContagiousPalette.emerald,
-    onPrimary = LightContagiousPalette.onEmerald,
-    primaryContainer = LightContagiousPalette.emeraldContainer,
+private fun buildLightScheme(palette: ContagiousColorPalette) = lightColorScheme(
+    primary = palette.emerald,
+    onPrimary = palette.onEmerald,
+    primaryContainer = palette.emeraldContainer,
     onPrimaryContainer = Color(0xFF065F46),
-    secondary = LightContagiousPalette.sky,
-    onSecondary = LightContagiousPalette.onSky,
-    secondaryContainer = LightContagiousPalette.skyContainer,
+    secondary = palette.sky,
+    onSecondary = palette.onSky,
+    secondaryContainer = palette.skyContainer,
     onSecondaryContainer = Color(0xFF0369A1),
-    tertiary = LightContagiousPalette.teaGold,
-    onTertiary = LightContagiousPalette.onTeaGold,
-    tertiaryContainer = LightContagiousPalette.teaGoldSurface,
-    onTertiaryContainer = LightContagiousPalette.onTeaGoldSurface,
-    error = LightContagiousPalette.crimson,
+    tertiary = palette.teaGold,
+    onTertiary = palette.onTeaGold,
+    tertiaryContainer = palette.teaGoldSurface,
+    onTertiaryContainer = palette.onTeaGoldSurface,
+    error = palette.crimson,
     onError = Color.White,
-    errorContainer = LightContagiousPalette.crimsonSoft,
-    onErrorContainer = LightContagiousPalette.onCrimsonSoft,
-    background = LightContagiousPalette.canvas,
-    onBackground = LightContagiousPalette.textPrimary,
-    surface = LightContagiousPalette.surface,
-    onSurface = LightContagiousPalette.textPrimary,
-    surfaceVariant = LightContagiousPalette.surfaceElevated,
-    onSurfaceVariant = LightContagiousPalette.textSecondary,
-    outline = LightContagiousPalette.surfaceBorder
+    errorContainer = palette.crimsonSoft,
+    onErrorContainer = palette.onCrimsonSoft,
+    background = palette.canvas,
+    onBackground = palette.textPrimary,
+    surface = palette.surface,
+    onSurface = palette.textPrimary,
+    surfaceVariant = palette.surfaceElevated,
+    onSurfaceVariant = palette.textSecondary,
+    outline = palette.surfaceBorder
 )
 
 @Composable
@@ -269,8 +269,9 @@ fun ContagiousTheme(
     content: @Composable () -> Unit
 ) {
     val useDark = resolveIsDarkTheme(themeMode)
-    val palette = if (useDark) DarkContagiousPalette else LightContagiousPalette
-    val colorScheme = if (useDark) ContagiousDarkScheme else ContagiousLightScheme
+    val specialty = com.contagious.app.specialty.ActiveSpecialty.current
+    val palette = if (useDark) specialty.darkPalette else specialty.lightPalette
+    val colorScheme = if (useDark) buildDarkScheme(palette) else buildLightScheme(palette)
 
     CompositionLocalProvider(LocalContagiousColors provides palette) {
         MaterialTheme(

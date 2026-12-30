@@ -65,10 +65,8 @@ class EuropePmcClient(
     companion object {
         private val HTML_TAG_REGEX = Regex("<[^>]+>")
         private val MULTI_SPACE_REGEX = Regex("\\s+")
-        private const val GENERAL_ID_SCOPE =
-            "(infection OR infectious OR virus OR viral OR bacteria OR bacterial OR pathogen OR " +
-                "vaccine OR antimicrobial OR antibiotic OR sepsis OR outbreak OR pandemic OR " +
-                "tuberculosis OR malaria OR HIV OR influenza OR dengue OR fungal OR mpox)"
+        private val USER_AGENT: String
+            get() = com.contagious.app.specialty.ActiveSpecialty.current.userAgent
     }
 
     suspend fun fetchRecentArticles(
@@ -116,8 +114,13 @@ class EuropePmcClient(
 
         if (generalJournals.isNotEmpty()) {
             val issnClause = buildIssnClause(generalJournals)
-            val topicClause = categoryClause ?: GENERAL_ID_SCOPE
-            val q = "$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]"
+            val topicClause = categoryClause
+                ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
+            val q = buildString {
+                append(issnClause)
+                if (topicClause != null) append(" AND ").append(topicClause)
+                append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+            }
             queries.add(q to pageSize)
         }
 
@@ -214,8 +217,14 @@ class EuropePmcClient(
             }
             if (generalJournals.isNotEmpty()) {
                 val issnClause = buildIssnClause(generalJournals)
-                val topicClause = categoryClause ?: GENERAL_ID_SCOPE
-                queries.add("$issnClause AND $topicClause AND FIRST_PDATE:[$fromDate TO $toDate]")
+                val topicClause = categoryClause
+                    ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
+                val q = buildString {
+                    append(issnClause)
+                    if (topicClause != null) append(" AND ").append(topicClause)
+                    append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                }
+                queries.add(q)
             }
 
             val activeCursors = queries.associateWith { "*" }.toMutableMap()
@@ -355,7 +364,7 @@ class EuropePmcClient(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed)")
+            .header("User-Agent", USER_AGENT)
             .build()
 
         runCatching {
@@ -445,7 +454,7 @@ class EuropePmcClient(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed)")
+            .header("User-Agent", USER_AGENT)
             .build()
 
         runCatching {
@@ -583,7 +592,7 @@ class EuropePmcClient(
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "CONTAGIOUS-Android/1.0 (Infectious Diseases Research Feed)")
+            .header("User-Agent", USER_AGENT)
             .build()
 
         httpClient.newCall(request).execute().use { response ->
@@ -988,90 +997,6 @@ private data class EpmcCitationDto(
 )
 
 object OfflineSampleData {
-    fun buildSampleArticles(today: LocalDate = LocalDate.now()): List<Article> = listOf(
-        Article(
-            id = "sample-lancet-id-1",
-            title = "Global Genomic Surveillance of Carbapenem-Resistant Klebsiella pneumoniae Lineages Across 42 Referral Hospitals",
-            description = "Prospective multicenter genomic sequencing reveals rapid clonal spread of high-risk hypervirulent carbapenemase-producing K. pneumoniae clusters and evaluates rapid molecular screening protocols to curtail nosocomial transmission.",
-            fullTextUrl = "https://www.thelancet.com/journals/laninf/home",
-            firstAuthor = "Elena Vance-Morales",
-            journalId = "lancet_id",
-            journalName = "The Lancet Infectious Diseases",
-            impactFactor = 36.4,
-            publishedDateIso = today.minusDays(1).toString(),
-            categoryIds = listOf("amr", "bacterial", "epidemiology"),
-            isOpenAccess = false,
-            publicationType = "OBS STUDY"
-        ),
-        Article(
-            id = "sample-nejm-2",
-            title = "Phase 3 Randomized Trial of a Next-Generation Quadrivalent mRNA Influenza Vaccine in Older Adults",
-            description = "In a double-blind trial involving 24,500 adults aged 65 years and older, an updated mRNA influenza candidate demonstrated superior hemagglutination-inhibition titers and reduced laboratory-confirmed hospitalization.",
-            fullTextUrl = "https://www.nejm.org/infectious-disease",
-            firstAuthor = "Marcus H. Lindholm",
-            journalId = "nejm",
-            journalName = "New England Journal of Medicine",
-            impactFactor = 96.2,
-            publishedDateIso = today.minusDays(2).toString(),
-            categoryIds = listOf("vaccines", "virology", "diagnostics"),
-            isOpenAccess = false,
-            publicationType = "RCT"
-        ),
-        Article(
-            id = "sample-eid-3",
-            title = "Echinocandin-Resistant and Panresistant Candida auris Outbreak Investigations and Environmental Persistence",
-            description = "Whole-genome epidemiology of clinical and environmental swabs from acute-care facilities characterizes FKS1 resistance mutations and validates sporicidal surface disinfection cycles.",
-            fullTextUrl = "https://wwwnc.cdc.gov/eid/",
-            firstAuthor = "Anna D. Baker",
-            journalId = "eid",
-            journalName = "Emerging Infectious Diseases",
-            impactFactor = 7.2,
-            publishedDateIso = today.minusDays(3).toString(),
-            categoryIds = listOf("mycology", "amr", "epidemiology"),
-            isOpenAccess = true,
-            publicationType = "ARTICLE"
-        ),
-        Article(
-            id = "sample-cid-4",
-            title = "Short-Course Oral Bedaquiline-Pretomanid Regimens for Drug-Resistant Pulmonary Tuberculosis",
-            description = "Longitudinal 12-month follow-up demonstrates sustained sputum culture conversion with markedly reduced peripheral neuropathy compared with standard-of-care regimens.",
-            fullTextUrl = "https://academic.oup.com/cid",
-            firstAuthor = "Priya N. Subramanian",
-            journalId = "cid",
-            journalName = "Clinical Infectious Diseases",
-            impactFactor = 8.2,
-            publishedDateIso = today.minusDays(5).toString(),
-            categoryIds = listOf("tb", "amr", "diagnostics"),
-            isOpenAccess = false,
-            publicationType = "OBS STUDY"
-        ),
-        Article(
-            id = "sample-lancet-5",
-            title = "Twice-Yearly Lenacapavir Pre-Exposure Prophylaxis for HIV Prevention in High-Incidence Cohorts",
-            description = "Extended cohort safety and efficacy analysis confirms high adherence and durable viral protection across diverse urban and rural clinics.",
-            fullTextUrl = "https://www.thelancet.com/",
-            firstAuthor = "Thandiwe M. Dlamini",
-            journalId = "lancet",
-            journalName = "The Lancet",
-            impactFactor = 98.4,
-            publishedDateIso = today.minusDays(6).toString(),
-            categoryIds = listOf("hiv_sti", "diagnostics"),
-            isOpenAccess = false,
-            publicationType = "TRIAL"
-        ),
-        Article(
-            id = "sample-nat-micro-6",
-            title = "Bacteriophage-Antibiotic Synergy Resensitizes Multidrug-Resistant Pseudomonas aeruginosa Biofilms",
-            description = "Mechanistic cryo-EM and murine lung infection models demonstrate how efflux-pump-targeting lytic phages restore beta-lactam susceptibility in chronic airway biofilms.",
-            fullTextUrl = "https://www.nature.com/nmicrobiol/",
-            firstAuthor = "Kenji Takahashi",
-            journalId = "nat_micro",
-            journalName = "Nature Microbiology",
-            impactFactor = 20.5,
-            publishedDateIso = today.minusDays(8).toString(),
-            categoryIds = listOf("amr", "bacterial", "diagnostics"),
-            isOpenAccess = false,
-            publicationType = "ARTICLE"
-        )
-    )
+    fun buildSampleArticles(today: LocalDate = LocalDate.now()): List<Article> =
+        com.contagious.app.specialty.ActiveSpecialty.current.buildOfflineSampleArticles(today)
 }

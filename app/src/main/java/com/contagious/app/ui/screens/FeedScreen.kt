@@ -324,17 +324,18 @@ fun FeedScreen(
                         animationSpec = tween(durationMillis = 350),
                         label = "TopBannerCrossfade"
                     ) { remoteBitmap ->
+                        val specialty = com.contagious.app.specialty.ActiveSpecialty.current
                         if (remoteBitmap != null) {
                             Image(
                                 bitmap = remoteBitmap,
-                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                contentDescription = specialty.bannerContentDescription,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Image(
-                                painter = painterResource(id = R.drawable.contagious_top_banner),
-                                contentDescription = "CONTAGIOUS — Infectious Diseases Research",
+                                painter = painterResource(id = specialty.defaultBannerResId),
+                                contentDescription = specialty.bannerContentDescription,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )

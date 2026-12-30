@@ -1,0 +1,80 @@
+package com.contagious.app.specialty
+
+import androidx.annotation.DrawableRes
+import com.contagious.app.model.Article
+import com.contagious.app.model.DiseaseCategory
+import com.contagious.app.model.ScientificJournal
+import com.contagious.app.ui.theme.ContagiousColorPalette
+import com.contagious.app.ui.theme.DarkContagiousPalette
+import com.contagious.app.ui.theme.LightContagiousPalette
+import java.time.LocalDate
+
+/**
+ * Isolates all medical-discipline-specific data, queries, feeds, branding, and visual assets
+ * from the generic literature-feed engine.
+ *
+ * To create a new discipline app (e.g. Internal Medicine, Pediatrics, Cardiology):
+ * 1. Implement [SpecialtyConfig] (following [InfectiousDiseasesConfig] as a template).
+ * 2. Point [ActiveSpecialty.current] to your implementation (or provide it per Gradle flavor/repo).
+ * 3. Swap `applicationId`, `app_name`, launcher icons, and your default banner drawable.
+ */
+interface SpecialtyConfig {
+    // Identity & Branding
+    val id: String
+    val appName: String
+    val disciplineName: String
+    val topicsSectionTitle: String
+    val shareSavedSubject: String
+    val shareSavedHeaderPrefix: String
+    val supportMessage: String
+    val supportButtonLabel: String
+    val supportUrl: String
+    val preferencesStoreName: String
+    val userAgent: String
+    val politePoolMailto: String
+
+    // Visual Assets & Remote Country Banners
+    @get:DrawableRes
+    val defaultBannerResId: Int
+    val bannerContentDescription: String
+    val countryBannerBaseUrls: List<String>
+
+    // Optional Theme Palettes (override to customize brand accents per specialty)
+    val darkPalette: ContagiousColorPalette
+        get() = DarkContagiousPalette
+    val lightPalette: ContagiousColorPalette
+        get() = LightContagiousPalette
+
+    // Scientific Catalog & Query Rules
+    val categories: List<DiseaseCategory>
+    val journals: List<ScientificJournal>
+    val fallbackCategoryId: String
+
+    /**
+     * Europe PMC Boolean clause applied when querying general-medicine journals
+     * (where [ScientificJournal.isGeneralMedicine] is true) and no subset of categories
+     * is selected. Return null if general-medicine journals should not be topic-filtered
+     * (for example, in an Internal Medicine app).
+     */
+    val generalMedicineScopeQuery: String?
+
+    /**
+     * Map of [ScientificJournal.id] to official journal RSS/Atom feed URLs used during
+     * Wave 1 abstract/excerpt recovery.
+     */
+    val journalRssFeeds: Map<String, List<String>>
+
+    /**
+     * Offline fallback articles displayed when Europe PMC cannot be reached on first launch.
+     */
+    fun buildOfflineSampleArticles(today: LocalDate = LocalDate.now()): List<Article>
+}
+
+/**
+ * Holds the active medical specialty configuration for the running app.
+ * Tests or product flavors can swap [current] without touching core feed logic.
+ */
+object ActiveSpecialty {
+    @Volatile
+    var current: SpecialtyConfig = InfectiousDiseasesConfig
+}

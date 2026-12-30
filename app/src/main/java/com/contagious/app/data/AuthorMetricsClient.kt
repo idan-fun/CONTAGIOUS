@@ -50,7 +50,7 @@ class AuthorMetricsClient(
     private val pubMedEfetchUrl: String = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
     private val crossrefWorksUrl: String = "https://api.crossref.org/works",
     private val epmcFullTextBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest",
-    private val journalRssFeeds: Map<String, List<String>> = DEFAULT_JOURNAL_RSS_FEEDS,
+    private val journalRssFeeds: Map<String, List<String>> = com.contagious.app.specialty.ActiveSpecialty.current.journalRssFeeds,
     private val authorDetailsBaseUrl: String = "https://api.semanticscholar.org/graph/v1/author"
 ) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -70,54 +70,14 @@ class AuthorMetricsClient(
         private const val RSS_FETCH_CONCURRENCY = 6
         private const val EXCERPT_TARGET_CHARS = 350
         private const val EXCERPT_MAX_CHARS = 650
-        private const val POLITE_POOL_MAILTO = "contagious.app@users.noreply.github.com"
-        private const val USER_AGENT =
-            "CONTAGIOUS-Android/1.1 (Infectious Diseases Research Feed; mailto:$POLITE_POOL_MAILTO)"
 
-        internal val DEFAULT_JOURNAL_RSS_FEEDS: Map<String, List<String>> = mapOf(
-            "lancet" to listOf(
-                "https://www.thelancet.com/rssfeed/lancet_online.xml",
-                "https://www.thelancet.com/rssfeed/lancet_current.xml"
-            ),
-            "lancet_id" to listOf(
-                "https://www.thelancet.com/rssfeed/laninf_online.xml",
-                "https://www.thelancet.com/rssfeed/laninf_current.xml"
-            ),
-            "lancet_microbe" to listOf(
-                "https://www.thelancet.com/rssfeed/lanmic_online.xml",
-                "https://www.thelancet.com/rssfeed/lanmic_current.xml"
-            ),
-            "cell_host_microbe" to listOf(
-                "https://www.cell.com/cell-host-microbe/inpress.rss",
-                "https://www.cell.com/cell-host-microbe/current.rss"
-            ),
-            "cmi" to listOf(
-                "https://www.clinicalmicrobiologyandinfection.com/inpress.rss",
-                "https://www.clinicalmicrobiologyandinfection.com/current.rss"
-            ),
-            "ijid" to listOf(
-                "https://www.ijidonline.com/inpress.rss",
-                "https://www.ijidonline.com/current.rss"
-            ),
-            "jama" to listOf(
-                "https://jamanetwork.com/rss/site_3/onlineFirst_67.xml",
-                "https://jamanetwork.com/rss/site_3/67.xml"
-            ),
-            "cid" to listOf(
-                "https://academic.oup.com/rss/site_5269/advanceAccess_3135.xml",
-                "https://academic.oup.com/rss/site_5269/3135.xml"
-            ),
-            "jid" to listOf(
-                "https://academic.oup.com/rss/site_5309/advanceAccess_3175.xml",
-                "https://academic.oup.com/rss/site_5309/3175.xml"
-            ),
-            "plos_pathogens" to listOf(
-                "https://journals.plos.org/plospathogens/feed/atom"
-            ),
-            "plos_ntd" to listOf(
-                "https://journals.plos.org/plosntds/feed/atom"
-            )
-        )
+        private val POLITE_POOL_MAILTO: String
+            get() = com.contagious.app.specialty.ActiveSpecialty.current.politePoolMailto
+        private val USER_AGENT: String
+            get() = com.contagious.app.specialty.ActiveSpecialty.current.userAgent
+
+        internal val DEFAULT_JOURNAL_RSS_FEEDS: Map<String, List<String>>
+            get() = com.contagious.app.specialty.ActiveSpecialty.current.journalRssFeeds
 
         private val BLOCK_TAG_REGEX = Regex(
             "</?(?:jats:)?(?:p|title|sec|br\\s*/?|div|h[1-6]|li)\\b[^>]*>",

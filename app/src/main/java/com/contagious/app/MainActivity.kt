@@ -393,7 +393,7 @@ private fun ContagiousApp(
                 onShareSavedArticles = { articles ->
                     val shareText = FeedEngine.buildSavedArticlesShareText(articles)
                     sharePlainText(
-                        subject = "CONTAGIOUS — Saved Articles",
+                        subject = com.contagious.app.specialty.ActiveSpecialty.current.shareSavedSubject,
                         text = shareText,
                         chooserTitle = "Share saved articles",
                         fallbackMessage = "Copied saved articles to clipboard"
@@ -433,7 +433,7 @@ private fun ContagiousApp(
                     viewModel.refreshFeed(force = false)
                     currentTab = AppTab.FEED
                 },
-                onBuyMeATea = { openExternalLink(BUY_ME_A_TEA_URL, "Buy Me a Tea") },
+                onBuyMeATea = { openExternalLink(com.contagious.app.specialty.ActiveSpecialty.current.supportUrl, "Buy Me a Tea") },
                 modifier = Modifier.padding(innerPadding)
             )
         }
