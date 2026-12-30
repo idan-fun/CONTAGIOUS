@@ -73,6 +73,8 @@ object CountryFlagColors {
         // Europe
         "GB" to FlagPalette(listOf(Color(0xFF012169), Color(0xFFFFFFFF), Color(0xFFC8102E))),
         "GB-SCT" to FlagPalette(listOf(Color(0xFF005EB8), Color(0xFFFFFFFF), Color(0xFF005EB8))),
+        "GB-WLS" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFD30731), Color(0xFF00AB39))),
+        "GB-NIR" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFC8102E), Color(0xFFFFFFFF))),
         "DE" to FlagPalette(listOf(Color(0xFF1A1A1A), Color(0xFFDD0000), Color(0xFFFFCE00))),
         "FR" to FlagPalette(listOf(Color(0xFF002395), Color(0xFFFFFFFF), Color(0xFFED2939)), verticalStripes = true),
         "IT" to FlagPalette(listOf(Color(0xFF009246), Color(0xFFFFFFFF), Color(0xFFCE2B37)), verticalStripes = true),
@@ -121,6 +123,8 @@ object CountryFlagColors {
         Regex("\\bisrael\\b") to "IL",
         Regex("\\b(united states|u\\.s\\.a\\.?|u\\.s\\.|usa)\\b") to "US",
         Regex("\\b(scotland|edinburgh|glasgow|aberdeen|dundee|st\\.? andrews|inverness|pitlochry|highlands)\\b") to "GB-SCT",
+             Regex("\\b(wales|cymru|cardiff|swansea|bangor|aberystwyth|newport|snowdonia|eryri|conwy)\\b") to "GB-WLS",
+        Regex("\\b(northern ireland|belfast|derry|londonderry|coleraine|ulster|antrim|giant's causeway)\\b") to "GB-NIR",
         Regex("\\b(united kingdom|u\\.k\\.|england|scotland|wales|northern ireland|london|oxford|cambridge|uk|birmingham|edinburgh|manchester|liverpool|bristol|glasgow)\\b") to "GB",
         Regex("\\b(germany|deutschland|berlin|munich|heidelberg)\\b") to "DE",
         Regex("\\b(france|paris|lyon|marseille)\\b") to "FR",
