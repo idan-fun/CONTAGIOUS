@@ -2,6 +2,7 @@ package com.contagious.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,20 +46,27 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,11 +85,36 @@ import com.contagious.app.model.FeedEngine
 import com.contagious.app.ui.theme.ContagiousColors
 import com.contagious.app.ui.theme.DarkContagiousPalette
 import java.util.Locale
+import kotlin.math.abs
+
+internal const val SWIPE_POSITIONAL_THRESHOLD_FRACTION = 0.55f
+internal const val SWIPE_MIN_COMMIT_FRACTION = 0.45f
 
 /**
- * Wraps [ArticleCard] in a Material 3 [SwipeToDismissBox] for one-thumb triage:
- * - Swipe right: Save (Feed) or Return to Feed (Saved)
- * - Swipe left: Remove
+ * Returns true only when the card has been deliberately dragged across at least
+ * [minCommitFraction] of its width. This guards against Material 3 [SwipeToDismissBox]'s
+ * low built-in fling velocity threshold (125 dp/s), which otherwise commits accidental
+ * diagonal vertical scroll gestures after only a few millimeters of horizontal movement.
+ */
+internal fun shouldCommitCardSwipe(
+    draggedOffsetPx: Float,
+    cardWidthPx: Int,
+    minCommitFraction: Float = SWIPE_MIN_COMMIT_FRACTION
+): Boolean {
+    if (cardWidthPx <= 0 || !draggedOffsetPx.isFinite()) return false
+    return abs(draggedOffsetPx) / cardWidthPx.toFloat() >= minCommitFraction
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private class SwipeGestureTracker {
+    var state: SwipeToDismissBoxState? = null
+    var cardWidthPx: Int = 0
+}
+
+/**
+ * Wraps [ArticleCard] in a Material 3 [SwipeToDismissBox] for deliberate one-thumb triage:
+ * - Swipe right (≥ 45% of card width): Save (Feed) or Return to Feed (Saved)
+ * - Swipe left (≥ 45% of card width): Remove
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,15 +141,29 @@ fun SwipeableArticleCard(
     val haptics = LocalHapticFeedback.current
     val startAction = onSave ?: onReturnToFeed
     val isSaveAction = onSave != null
+    val currentArticle by rememberUpdatedState(article)
+    val currentStartAction by rememberUpdatedState(startAction)
+    val currentOnRemove by rememberUpdatedState(onRemove)
+
+    val tracker = remember { SwipeGestureTracker() }
+    var cardWidthPx by remember { mutableIntStateOf(0) }
 
     val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
+        positionalThreshold = { totalDistance -> totalDistance * SWIPE_POSITIONAL_THRESHOLD_FRACTION },
         confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.Settled) {
+                return@rememberSwipeToDismissBoxState true
+            }
+            val offsetPx = runCatching { tracker.state?.requireOffset() ?: 0f }.getOrDefault(0f)
+            if (!shouldCommitCardSwipe(offsetPx, tracker.cardWidthPx)) {
+                return@rememberSwipeToDismissBoxState false
+            }
             when (value) {
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    if (startAction != null) {
+                    val action = currentStartAction
+                    if (action != null) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        startAction(article)
+                        action(currentArticle)
                         true
                     } else {
                         false
@@ -124,29 +171,58 @@ fun SwipeableArticleCard(
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onRemove(article)
+                    currentOnRemove(currentArticle)
                     true
                 }
-                SwipeToDismissBoxValue.Settled -> false
+                SwipeToDismissBoxValue.Settled -> true
             }
         }
     )
+    tracker.state = dismissState
+
+    val isSwipeArmed by remember(dismissState) {
+        derivedStateOf {
+            val offsetPx = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
+            shouldCommitCardSwipe(offsetPx, cardWidthPx)
+        }
+    }
+    LaunchedEffect(isSwipeArmed) {
+        if (isSwipeArmed) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = startAction != null,
         enableDismissFromEndToStart = true,
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { size ->
+            cardWidthPx = size.width
+            tracker.cardWidthPx = size.width
+        },
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val bgColor by animateColorAsState(
                 targetValue = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> ContagiousColors.SkyContainer
-                    SwipeToDismissBoxValue.EndToStart -> ContagiousColors.CrimsonSoft
+                    SwipeToDismissBoxValue.StartToEnd -> if (isSwipeArmed) {
+                        ContagiousColors.SkyContainer
+                    } else {
+                        ContagiousColors.SkyContainer.copy(alpha = 0.42f)
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> if (isSwipeArmed) {
+                        ContagiousColors.CrimsonSoft
+                    } else {
+                        ContagiousColors.CrimsonSoft.copy(alpha = 0.42f)
+                    }
                     SwipeToDismissBoxValue.Settled -> ContagiousColors.Canvas
                 },
                 label = "SwipeBackgroundColor"
             )
+            val iconScale by animateFloatAsState(
+                targetValue = if (isSwipeArmed) 1.15f else 0.92f,
+                label = "SwipeIconScale"
+            )
+            val contentAlpha = if (isSwipeArmed) 1f else 0.65f
             val alignment = when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
                 else -> Alignment.CenterEnd
@@ -173,12 +249,19 @@ fun SwipeableArticleCard(
                                     Icons.AutoMirrored.Filled.Undo
                                 },
                                 contentDescription = null,
-                                tint = ContagiousColors.Sky,
-                                modifier = Modifier.size(22.dp)
+                                tint = ContagiousColors.Sky.copy(alpha = contentAlpha),
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(iconScale)
                             )
                             Text(
-                                text = if (isSaveAction) "Save" else "Return to Feed",
-                                color = ContagiousColors.Sky,
+                                text = when {
+                                    isSaveAction && isSwipeArmed -> "Release to save"
+                                    isSaveAction -> "Save"
+                                    isSwipeArmed -> "Release to return"
+                                    else -> "Return to Feed"
+                                },
+                                color = ContagiousColors.Sky.copy(alpha = contentAlpha),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
                             )
@@ -190,16 +273,18 @@ fun SwipeableArticleCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Remove",
-                                color = ContagiousColors.OnCrimsonSoft,
+                                text = if (isSwipeArmed) "Release to remove" else "Remove",
+                                color = ContagiousColors.OnCrimsonSoft.copy(alpha = contentAlpha),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 14.sp
                             )
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = null,
-                                tint = ContagiousColors.OnCrimsonSoft,
-                                modifier = Modifier.size(22.dp)
+                                tint = ContagiousColors.OnCrimsonSoft.copy(alpha = contentAlpha),
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .scale(iconScale)
                             )
                         }
                     }
