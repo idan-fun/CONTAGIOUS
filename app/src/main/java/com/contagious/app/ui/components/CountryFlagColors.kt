@@ -35,6 +35,7 @@ object CountryFlagColors {
     private val palettes: Map<String, FlagPalette> = mapOf(
         // Middle East & Africa
         "IL" to FlagPalette(listOf(Color(0xFF0038B8), Color(0xFFFFFFFF), Color(0xFF0038B8))),
+        "IL-HOL" to FlagPalette(listOf(Color(0xFF0038B8), Color(0xFFFFFFFF), Color(0xFF0038B8))),
         "ZA" to FlagPalette(listOf(Color(0xFFE03C31), Color(0xFF007749), Color(0xFF001489))),
         "EG" to FlagPalette(listOf(Color(0xFFCE1126), Color(0xFFFFFFFF), Color(0xFF1A1A1A))),
         "SA" to FlagPalette(listOf(Color(0xFF006C35), Color(0xFFFFFFFF), Color(0xFF006C35))),
@@ -207,6 +208,9 @@ object CountryFlagColors {
         Regex("\\b(belfast|derry|londonderry|coleraine|ulster|antrim|giant's causeway)\\b") to "GB-NIR"
     )
 
+    // Refines an explicit Israel match (IL) to Holon for Wolfson Medical Center / Holon affiliations
+    private val ilHolonRegex = Regex("\\b(wolfson|edith wolfson|holon)\\b")
+
     // Case-sensitive 2-letter US state abbreviations (prevents ", in ", ", or ", ", de ", ", id ", ", md" false positives)
     private val usStateAbbrevRegex = Regex(
         ",\\s*(?:CA|NY|MA|TX|PA|IL|WA|NC|GA|FL|MI|OH|MN|CO|CT|VA|NJ|TN|MO|AZ|OR|UT|WI|IN|LA|AL|KY|SC|OK|IA|KS|AR|NM|NE|WV|ID|HI|NH|ME|RI|MT|DE|SD|ND|AK|VT|WY|DC)(?:\\s+\\d{5}|\\b)|,\\s*MD\\s+\\d{5}\\b"
@@ -214,6 +218,7 @@ object CountryFlagColors {
 
     // Pass 2: Cities, regions, and flagship institutions (only used when no explicit country appeared)
     private val cityAndRegionMatchers: List<Pair<Regex, String>> = listOf(
+        ilHolonRegex to "IL-HOL",
         Regex("\\b(california|massachusetts|new york|new mexico|new hampshire|new jersey|texas|maryland|pennsylvania|washington|north carolina|south carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|bethesda|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|beth israel|dartmouth|cdc|nih)\\b") to "US",
         Regex("\\b(toronto|montreal|vancouver|ottawa|quebec|ontario)\\b") to "CA",
         Regex("\\b(unsw|nsw|sydney|melbourne|brisbane|perth|adelaide)\\b") to "AU",
@@ -315,6 +320,9 @@ object CountryFlagColors {
                     for ((subRegex, subCode) in ukSubNationCityMatchers) {
                         if (subRegex.containsMatchIn(lower)) return subCode
                     }
+                }
+                if (code == "IL" && ilHolonRegex.containsMatchIn(lower)) {
+                    return "IL-HOL"
                 }
                 return code
             }
