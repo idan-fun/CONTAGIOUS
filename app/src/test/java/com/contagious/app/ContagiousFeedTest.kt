@@ -1782,7 +1782,46 @@ class ContagiousFeedTest {
         assertEquals("AU", resolver.detectCountryCode("Kirby Institute, University of New South Wales"))
         assertEquals("AU", resolver.detectCountryCode("NSW Health Pathology, Randwick"))
         assertEquals("GB-WLS", resolver.detectCountryCode("Cardiff University, Wales, United Kingdom"))
+        assertEquals("GB-WLS", resolver.detectCountryCode("Cardiff University, United Kingdom"))
         assertEquals("GB-WLS", resolver.detectCountryCode("Public Health Wales, Swansea"))
+        assertEquals("GB-SCT", resolver.detectCountryCode("University of Edinburgh, United Kingdom"))
+        assertEquals("GB-NIR", resolver.detectCountryCode("Queen's University Belfast, UK"))
+    }
+
+    @Test
+    fun `detectCountryCode avoids common biomedical affiliation false positives`() {
+        val resolver = com.contagious.app.ui.components.CountryFlagColors
+        // Beth Israel -> US, not IL
+        assertEquals("US", resolver.detectCountryCode("Beth Israel Deaconess Medical Center, Boston, MA, USA"))
+        assertEquals("US", resolver.detectCountryCode("Mount Sinai Beth Israel, New York"))
+        assertEquals("IL", resolver.detectCountryCode("Tel Aviv Sourasky Medical Center, Tel Aviv, Israel"))
+
+        // US/CA cities that share names with UK or other countries
+        assertEquals("US", resolver.detectCountryCode("Broad Institute, Cambridge, MA"))
+        assertEquals("US", resolver.detectCountryCode("University of Alabama at Birmingham, AL"))
+        assertEquals("US", resolver.detectCountryCode("New England Medical Center, Boston"))
+        assertEquals("CA", resolver.detectCountryCode("Western University, London, Ontario, Canada"))
+        assertEquals("CA", resolver.detectCountryCode("Western University, London, Ontario"))
+        assertEquals("US", resolver.detectCountryCode("Dartmouth-Hitchcock Medical Center, Lebanon, NH"))
+        assertEquals("US", resolver.detectCountryCode("University of Georgia, Athens, GA"))
+        assertEquals("US", resolver.detectCountryCode("University of New Mexico, Albuquerque, NM"))
+        assertEquals("US", resolver.detectCountryCode("USAMRIID, Aberdeen Proving Ground, MD 21010"))
+        assertEquals("US", resolver.detectCountryCode("Hoag Hospital, Newport Beach, CA"))
+
+        // Hong Kong & Taiwan take precedence over China
+        assertEquals("HK", resolver.detectCountryCode("The University of Hong Kong, Hong Kong, China"))
+        assertEquals("TW", resolver.detectCountryCode("National Taiwan University, Taipei, Taiwan"))
+
+        // Genuine non-US institutions still resolve accurately
+        assertEquals("GB", resolver.detectCountryCode("University of Cambridge"))
+        assertEquals("GB", resolver.detectCountryCode("University of Birmingham"))
+        assertEquals("LB", resolver.detectCountryCode("American University of Beirut, Lebanon"))
+        assertEquals("GR", resolver.detectCountryCode("National and Kapodistrian University of Athens"))
+        assertEquals("MX", resolver.detectCountryCode("UNAM, Mexico City, Mexico"))
+
+        // Generic words & lowercase tokens do not false-match
+        assertNull(resolver.detectCountryCode("Department of Medicine, in collaboration with split-dose study group"))
+        assertNull(resolver.detectCountryCode("John Smith, MD, Clinical Research Group"))
     }
 }
 
