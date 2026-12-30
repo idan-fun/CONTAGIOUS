@@ -21,8 +21,8 @@ import com.contagious.app.ui.theme.ContagiousColors
 
 /**
  * Renders a person silhouette filled with the author's country flag stripes
- * and outlined with [Icons.Outlined.Person] so dark flag bands remain visible
- * on dark surfaces.
+ * and outlined with [Icons.Outlined.Person] so flag bands remain legible on both
+ * dark and light surfaces.
  */
 @Composable
 fun FlagPersonIcon(
@@ -30,7 +30,11 @@ fun FlagPersonIcon(
     size: Dp,
     modifier: Modifier = Modifier,
     fallbackTint: Color = ContagiousColors.Sky,
-    borderColor: Color = Color.White.copy(alpha = 0.5f)
+    borderColor: Color = if (ContagiousColors.IsDark) {
+        Color.White.copy(alpha = 0.5f)
+    } else {
+        ContagiousColors.TextPrimary.copy(alpha = 0.42f)
+    }
 ) {
     val flagBrush = remember(countryCode) {
         CountryFlagColors.paletteFor(countryCode)?.toBrush()
