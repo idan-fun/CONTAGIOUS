@@ -428,7 +428,7 @@ object FeedEngine {
     }
 
     /**
-     * Builds a clean plain-text summary of saved articles for sharing to any Android app.
+     * Builds a clean, WhatsApp-friendly plain-text list of saved articles (title + clickable URL).
      */
     fun buildSavedArticlesShareText(
         articles: List<Article>,
@@ -439,17 +439,8 @@ object FeedEngine {
             appendLine("${com.contagious.app.specialty.ActiveSpecialty.current.shareSavedHeaderPrefix} ($today)")
             appendLine()
             articles.forEachIndexed { index, article ->
-                appendLine("${index + 1}. ${article.title}")
-                val pubType = article.publicationType?.trim()?.takeIf { it.isNotEmpty() } ?: "ARTICLE"
-                appendLine("   [$pubType] ${article.journalName} (IF ${String.format(java.util.Locale.US, "%.1f", article.impactFactor)}) · ${article.publishedDateIso} · ${article.firstAuthor}")
-                val identifiers = listOfNotNull(
-                    article.doi?.takeIf { it.isNotBlank() }?.let { "DOI: $it" },
-                    article.pmid?.takeIf { it.isNotBlank() }?.let { "PMID: $it" }
-                )
-                if (identifiers.isNotEmpty()) {
-                    appendLine("   ${identifiers.joinToString(" · ")}")
-                }
-                appendLine("   ${article.fullTextUrl}")
+                appendLine("${index + 1}. ${article.title.trim()}")
+                appendLine(article.fullTextUrl.trim())
                 if (index < articles.lastIndex) {
                     appendLine()
                 }
