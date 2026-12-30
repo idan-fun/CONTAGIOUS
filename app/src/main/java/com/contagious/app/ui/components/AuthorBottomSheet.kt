@@ -150,16 +150,16 @@ fun AuthorBottomSheet(
                     }
 
                     // Metrics strip (h-index, Papers, Citations)
-                    val hasMetrics = (profile.hIndex ?: 0) > 0 ||
-                        (profile.paperCount ?: 0) > 0 ||
-                        (profile.citationCount ?: 0) > 0
+                    val hasMetrics = profile.hIndex != null ||
+                        profile.paperCount != null ||
+                        profile.citationCount != null
                     if (hasMetrics) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            profile.hIndex?.takeIf { it > 0 }?.let { h ->
+                            profile.hIndex?.takeIf { it >= 0 }?.let { h ->
                                 AuthorStatTile(
                                     label = "h-index",
                                     value = h.toString(),
@@ -168,7 +168,7 @@ fun AuthorBottomSheet(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            profile.paperCount?.takeIf { it > 0 }?.let { count ->
+                            profile.paperCount?.takeIf { it >= 0 }?.let { count ->
                                 AuthorStatTile(
                                     label = "Papers",
                                     value = formatAuthorCompactCount(count),
@@ -177,7 +177,7 @@ fun AuthorBottomSheet(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            profile.citationCount?.takeIf { it > 0 }?.let { cites ->
+                            profile.citationCount?.takeIf { it >= 0 }?.let { cites ->
                                 AuthorStatTile(
                                     label = "Citations",
                                     value = formatAuthorCompactCount(cites),

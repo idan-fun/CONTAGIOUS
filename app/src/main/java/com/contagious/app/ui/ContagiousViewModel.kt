@@ -1032,7 +1032,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 null
             }
 
-            val resolvedOrcidUrl = initialProfile.orcidUrl ?: s2Result?.orcidUrl
+            val currentHIndex = s2Result?.hIndex ?: initialProfile.hIndex
+            val needsOpenAlex = currentHIndex == null ||
+                s2Result?.paperCount == null ||
+                s2Result?.citationCount == null
+            val initialOrcidId = FeedEngine.extractOrcidId(initialProfile.orcidUrl ?: s2Result?.orcidUrl)
+            val openAlexResult = if (needsOpenAlex) {
+                authorMetricsClient.fetchOpenAlexAuthorDetails(article = article, orcidId = initialOrcidId)
+            } else {
+                null
+            }
+
+            val resolvedOrcidUrl = initialProfile.orcidUrl ?: s2Result?.orcidUrl ?: openAlexResult?.orcidUrl
             val orcidId = FeedEngine.extractOrcidId(resolvedOrcidUrl)
 
             val needEpmcPapers = s2Result == null || s2Result.papers.isEmpty()
@@ -1052,27 +1063,33 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 epmcResult != null -> epmcResult.isNameSearchFallback
                 else -> s2AuthorId == null && orcidId == null
             }
+            val resolvedHIndex = s2Result?.hIndex ?: openAlexResult?.hIndex ?: initialProfile.hIndex
             val resolvedPaperCount = s2Result?.paperCount
+                ?: openAlexResult?.paperCount
                 ?: epmcResult?.takeIf { !it.isNameSearchFallback && it.totalCount > 0 }?.totalCount
+            val resolvedCitationCount = s2Result?.citationCount ?: openAlexResult?.citationCount
 
             val errorMessage = if (papers.isEmpty()) {
-                epmcResult?.errorMessage ?: s2Result?.errorMessage
+                epmcResult?.errorMessage ?: s2Result?.errorMessage ?: openAlexResult?.errorMessage
             } else {
                 null
             }
 
             val enrichedProfile = initialProfile.copy(
-                affiliation = initialProfile.affiliation ?: s2Result?.affiliation,
-                hIndex = s2Result?.hIndex ?: initialProfile.hIndex,
+                affiliation = initialProfile.affiliation ?: s2Result?.affiliation ?: openAlexResult?.affiliation,
+                hIndex = resolvedHIndex,
                 paperCount = resolvedPaperCount,
-                citationCount = s2Result?.citationCount,
+                citationCount = resolvedCitationCount,
                 semanticScholarUrl = s2Result?.semanticScholarUrl ?: initialProfile.semanticScholarUrl,
                 orcidUrl = resolvedOrcidUrl,
                 papers = papers,
                 isNameSearchFallback = isNameFallback
             )
 
-            if (errorMessage == null) {
+            val hasAnyMetric = resolvedHIndex != null || resolvedPaperCount != null || resolvedCitationCount != null
+            val hadMetricsTransientError = !hasAnyMetric &&
+                (s2Result?.errorMessage != null || openAlexResult?.errorMessage != null)
+            if (errorMessage == null && !hadMetricsTransientError) {
                 authorProfileCache[cacheKey] = enrichedProfile
             }
 

@@ -51,7 +51,8 @@ class AuthorMetricsClient(
     private val crossrefWorksUrl: String = "https://api.crossref.org/works",
     private val epmcFullTextBaseUrl: String = "https://www.ebi.ac.uk/europepmc/webservices/rest",
     private val journalRssFeeds: Map<String, List<String>> = com.contagious.app.specialty.ActiveSpecialty.current.journalRssFeeds,
-    private val authorDetailsBaseUrl: String = "https://api.semanticscholar.org/graph/v1/author"
+    private val authorDetailsBaseUrl: String = "https://api.semanticscholar.org/graph/v1/author",
+    private val openAlexAuthorsBaseUrl: String = "https://api.openalex.org/authors"
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -1099,6 +1100,125 @@ class AuthorMetricsClient(
             papers = papers
         )
     }
+
+    /**
+     * Fetches first-author metrics (h-index, works count, citation count, ORCID, affiliation)
+     * from OpenAlex as a reliable fallback when Semantic Scholar is rate-limited or missing data.
+     * Prefers direct ORCID lookup when [orcidId] is known, otherwise resolves the first author's
+     * OpenAlex ID from the article's DOI or PMID.
+     */
+    suspend fun fetchOpenAlexAuthorDetails(
+        article: Article,
+        orcidId: String? = null
+    ): SemanticScholarAuthorResult = withContext(Dispatchers.IO) {
+        val cleanOrcid = orcidId?.trim()?.takeIf { it.isNotEmpty() }
+        var lastError: String? = null
+
+        if (cleanOrcid != null) {
+            val byOrcid = runCatching { fetchOpenAlexAuthorById("orcid:$cleanOrcid") }
+                .onFailure { lastError = it.message }
+                .getOrNull()
+            if (byOrcid != null) return@withContext byOrcid
+        }
+
+        val doi = article.doi?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val pmid = article.pmid?.trim()?.takeIf { it.isNotEmpty() }
+        val filter = when {
+            doi != null -> "doi:$doi"
+            pmid != null -> "ids.pmid:$pmid"
+            else -> return@withContext SemanticScholarAuthorResult(errorMessage = lastError)
+        }
+
+        val authorShortId = runCatching { fetchOpenAlexFirstAuthorId(filter) }
+            .onFailure { lastError = it.message }
+            .getOrNull()
+            ?: return@withContext SemanticScholarAuthorResult(errorMessage = lastError)
+
+        runCatching { fetchOpenAlexAuthorById(authorShortId) }
+            .getOrElse { err ->
+                SemanticScholarAuthorResult(
+                    errorMessage = err.message ?: lastError ?: "Unable to load OpenAlex author details"
+                )
+            }
+            ?: SemanticScholarAuthorResult(errorMessage = lastError)
+    }
+
+    private fun fetchOpenAlexFirstAuthorId(filter: String): String? {
+        val url = openAlexWorksUrl.toHttpUrl().newBuilder()
+            .addQueryParameter("filter", filter)
+            .addQueryParameter("select", "authorships")
+            .addQueryParameter("per-page", "1")
+            .addQueryParameter("mailto", POLITE_POOL_MAILTO)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) {
+                throw IllegalStateException("OpenAlex works HTTP ${response.code}")
+            }
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            val rawId = json.decodeFromString<OpenAlexWorksResponse>(body)
+                .results
+                .firstOrNull()
+                ?.authorships
+                ?.firstOrNull()
+                ?.author
+                ?.id
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            return rawId.substringAfterLast('/').takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun fetchOpenAlexAuthorById(idSegment: String): SemanticScholarAuthorResult? {
+        val url = openAlexAuthorsBaseUrl.trimEnd('/').toHttpUrl().newBuilder()
+            .addPathSegment(idSegment)
+            .addQueryParameter("mailto", POLITE_POOL_MAILTO)
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) {
+                throw IllegalStateException("OpenAlex author HTTP ${response.code}")
+            }
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return null
+            return parseOpenAlexAuthorJson(body)
+        }
+    }
+
+    internal fun parseOpenAlexAuthorJson(jsonText: String): SemanticScholarAuthorResult {
+        if (jsonText.isBlank()) return SemanticScholarAuthorResult()
+        val dto = json.decodeFromString<OpenAlexAuthorDto>(jsonText)
+        val rawOrcid = dto.orcid?.trim()?.takeIf { it.isNotEmpty() }
+        val orcidUrl = rawOrcid?.let {
+            if (it.startsWith("http", ignoreCase = true)) it else "https://orcid.org/$it"
+        }
+        val affiliation = dto.lastKnownInstitutions
+            .firstNotNullOfOrNull { it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
+            ?: dto.affiliations
+                .firstNotNullOfOrNull { it.institution?.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
+
+        return SemanticScholarAuthorResult(
+            name = dto.displayName?.trim()?.takeIf { it.isNotEmpty() },
+            affiliation = affiliation,
+            hIndex = dto.summaryStats?.hIndex,
+            paperCount = dto.worksCount,
+            citationCount = dto.citedByCount,
+            orcidUrl = orcidUrl
+        )
+    }
 }
 
 @Serializable
@@ -1176,13 +1296,44 @@ private data class OpenAlexWorkDto(
 
 @Serializable
 private data class OpenAlexAuthorshipDto(
+    val author: OpenAlexAuthorRefDto? = null,
     val countries: List<String> = emptyList(),
     val institutions: List<OpenAlexInstitutionDto> = emptyList()
 )
 
 @Serializable
+private data class OpenAlexAuthorRefDto(
+    val id: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    val orcid: String? = null
+)
+
+@Serializable
 private data class OpenAlexInstitutionDto(
+    @SerialName("display_name") val displayName: String? = null,
     @SerialName("country_code") val countryCode: String? = null
+)
+
+@Serializable
+private data class OpenAlexAuthorDto(
+    val id: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    val orcid: String? = null,
+    @SerialName("works_count") val worksCount: Int? = null,
+    @SerialName("cited_by_count") val citedByCount: Int? = null,
+    @SerialName("summary_stats") val summaryStats: OpenAlexSummaryStatsDto? = null,
+    val affiliations: List<OpenAlexAuthorAffiliationDto> = emptyList(),
+    @SerialName("last_known_institutions") val lastKnownInstitutions: List<OpenAlexInstitutionDto> = emptyList()
+)
+
+@Serializable
+private data class OpenAlexSummaryStatsDto(
+    @SerialName("h_index") val hIndex: Int? = null
+)
+
+@Serializable
+private data class OpenAlexAuthorAffiliationDto(
+    val institution: OpenAlexInstitutionDto? = null
 )
 
 private data class OpenAlexEnrichment(

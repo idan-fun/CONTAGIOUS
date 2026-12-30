@@ -1823,6 +1823,164 @@ class ContagiousFeedTest {
         assertNull(resolver.detectCountryCode("Department of Medicine, in collaboration with split-dose study group"))
         assertNull(resolver.detectCountryCode("John Smith, MD, Clinical Research Group"))
     }
+
+    @Test
+    fun `fetchOpenAlexAuthorDetails resolves author metrics by ORCID and by DOI fallback`() = runTest {
+        val server = MockWebServer()
+        // 1. Direct ORCID lookup
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "id": "https://openalex.org/A5012345678",
+                  "display_name": "Jane Doe",
+                  "orcid": "https://orcid.org/0000-0001-2345-6789",
+                  "works_count": 42,
+                  "cited_by_count": 1350,
+                  "summary_stats": { "h_index": 18 },
+                  "last_known_institutions": [
+                    { "display_name": "Johns Hopkins University", "country_code": "US" }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        // 2. DOI -> work authorships -> author lookup (with verified 0 h-index / citations)
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "results": [
+                    {
+                      "authorships": [
+                        {
+                          "author": {
+                            "id": "https://openalex.org/A5099999999",
+                            "display_name": "Alex Rivera"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "id": "https://openalex.org/A5099999999",
+                  "display_name": "Alex Rivera",
+                  "orcid": "0000-0002-9876-5432",
+                  "works_count": 3,
+                  "cited_by_count": 0,
+                  "summary_stats": { "h_index": 0 },
+                  "affiliations": [
+                    { "institution": { "display_name": "Hospital Clinic de Barcelona", "country_code": "ES" } }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+        server.start()
+        try {
+            val client = AuthorMetricsClient(
+                openAlexWorksUrl = server.url("/works").toString(),
+                openAlexAuthorsBaseUrl = server.url("/authors").toString()
+            )
+
+            val byOrcid = client.fetchOpenAlexAuthorDetails(
+                article = sampleArticles.first().copy(id = "oa1", doi = "10.1093/cid/ciaf001"),
+                orcidId = "0000-0001-2345-6789"
+            )
+            assertNull(byOrcid.errorMessage)
+            assertEquals(18, byOrcid.hIndex)
+            assertEquals(42, byOrcid.paperCount)
+            assertEquals(1350, byOrcid.citationCount)
+            assertEquals("https://orcid.org/0000-0001-2345-6789", byOrcid.orcidUrl)
+            assertEquals("Johns Hopkins University", byOrcid.affiliation)
+
+            val byDoi = client.fetchOpenAlexAuthorDetails(
+                article = sampleArticles.first().copy(id = "oa2", doi = "10.1093/cid/ciaf002"),
+                orcidId = null
+            )
+            assertNull(byDoi.errorMessage)
+            assertEquals(0, byDoi.hIndex)
+            assertEquals(3, byDoi.paperCount)
+            assertEquals(0, byDoi.citationCount)
+            assertEquals("https://orcid.org/0000-0002-9876-5432", byDoi.orcidUrl)
+            assertEquals("Hospital Clinic de Barcelona", byDoi.affiliation)
+
+            val req1 = server.takeRequest()
+            assertTrue(req1.path.orEmpty().startsWith("/authors/orcid:0000-0001-2345-6789"))
+            val req2 = server.takeRequest()
+            assertTrue(req2.path.orEmpty().contains("filter=doi%3A10.1093%2Fcid%2Fciaf002"))
+            val req3 = server.takeRequest()
+            assertTrue(req3.path.orEmpty().startsWith("/authors/A5099999999"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `EuropePmcClient fetchAuthorPapers falls back to author name when ORCID returns 0 papers`() = runTest {
+        val server = MockWebServer()
+        // First query (AUTHORID) returns 0 results
+        server.enqueue(
+            MockResponse().setBody(
+                """{"hitCount":0,"resultList":{"result":[]}}"""
+            )
+        )
+        // Fallback query (AUTH) returns another paper
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "hitCount": 2,
+                  "resultList": {
+                    "result": [
+                      {
+                        "id": "99990001",
+                        "pmid": "99990001",
+                        "doi": "10.1093/cid/other1",
+                        "title": "Antimicrobial Stewardship Outcomes in ICU Patients",
+                        "journalTitle": "Clinical Infectious Diseases",
+                        "pubYear": "2025",
+                        "citedByCount": 14
+                      }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        server.start()
+        try {
+            val client = EuropePmcClient(baseUrl = server.url("/search").toString())
+            val article = sampleArticles.first().copy(
+                id = "epmc_fallback_1",
+                firstAuthor = "Maria Garcia",
+                doi = "10.1093/cid/current1"
+            )
+            val result = client.fetchAuthorPapers(
+                article = article,
+                orcidId = "0000-0003-1111-2222"
+            )
+            assertNull(result.errorMessage)
+            assertTrue(result.isNameSearchFallback)
+            assertEquals(1, result.papers.size)
+            assertEquals("Antimicrobial Stewardship Outcomes in ICU Patients", result.papers.first().title)
+
+            val firstReq = server.takeRequest().requestUrl?.queryParameter("query").orEmpty()
+            val secondReq = server.takeRequest().requestUrl?.queryParameter("query").orEmpty()
+            assertTrue(firstReq.contains("AUTHORID:\"0000-0003-1111-2222\""))
+            assertTrue(secondReq.contains("AUTH:\"Maria Garcia\""))
+        } finally {
+            server.shutdown()
+        }
+    }
 }
+
 
 
