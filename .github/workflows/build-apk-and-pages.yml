@@ -8,6 +8,7 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
+      - "gradle/wrapper/**"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,11 @@ permissions:
 
 concurrency:
   group: build-apk-and-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  # Change this single value when reusing this workflow for another specialty app
+  APP_SLUG: contagious
 
 jobs:
   build-and-publish:
@@ -102,8 +107,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
 
       - name: Decode release keystore (if configured)
         id: keystore
@@ -119,33 +122,67 @@ jobs:
           fi
 
       - name: Run unit tests and build APK
+        id: build
         env:
           SIGNING_STORE_FILE: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/release.jks', runner.temp) || '' }}
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          mkdir -p "$RUNNER_TEMP/dist"
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            gradle testDebugUnitTest assembleRelease bundleRelease
-            cp app/build/outputs/apk/release/app-release.apk docs/downloads/contagious.apk
+            ./gradlew testDebugUnitTest assembleRelease bundleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dist/${APP_SLUG}.apk"
           else
-            gradle testDebugUnitTest assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk docs/downloads/contagious.apk
+            ./gradlew testDebugUnitTest assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/dist/${APP_SLUG}.apk"
           fi
+          echo "apk_path=$RUNNER_TEMP/dist/${APP_SLUG}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Play Store AAB artifact
+      - name: Upload Play Store AAB and R8 mapping artifacts
         if: steps.keystore.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: contagious-play-store-aab
-          path: app/build/outputs/bundle/release/app-release.aab
+          name: ${{ env.APP_SLUG }}-play-store-release-v${{ steps.version.outputs.name }}
+          path: |
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
           retention-days: 30
           if-no-files-found: ignore
 
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          APK_PATH="${{ steps.build.outputs.apk_path }}"
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          ASSETS=("$APK_PATH")
+          if [ -f "app/build/outputs/mapping/release/mapping.txt" ]; then
+            ASSETS+=("app/build/outputs/mapping/release/mapping.txt")
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --title "${APP_SLUG^^} ${TAG}" \
+              --notes "Automated Android build \`${TAG}\` (versionCode \`${{ steps.version.outputs.code }}\`).
+
+          **APK SHA-256:** \`${SHA256}\`"
+          fi
+
       - name: Update docs/index.html and README.md
+        env:
+          APK_PATH: ${{ steps.build.outputs.apk_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           python3 - << 'EOF'
-          import hashlib, pathlib, re
+          import datetime, hashlib, os, pathlib, re
+
+          app_slug = os.environ["APP_SLUG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          apk_path = pathlib.Path(os.environ["APK_PATH"])
 
           gradle_text = pathlib.Path("app/build.gradle.kts").read_text(encoding="utf-8")
           m = re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text)
@@ -153,19 +190,18 @@ jobs:
               raise SystemExit("Could not find versionName in app/build.gradle.kts")
           version = m.group(1)
 
-          sha = hashlib.sha256(
-              pathlib.Path("docs/downloads/contagious.apk").read_bytes()
-          ).hexdigest()
+          sha = hashlib.sha256(apk_path.read_bytes()).hexdigest()
           short_sha = sha[:8]
+          release_url = f"https://github.com/{repo}/releases/latest/download/{app_slug}.apk?v={version}&sha={short_sha}"
 
           index_path = pathlib.Path("docs/index.html")
           index_html = index_path.read_text(encoding="utf-8")
           index_html = re.sub(
-              r'href="downloads/contagious\.apk(?:\?[^"]*)?"\s+download(?:="[^"]*")?',
-              f'href="downloads/contagious.apk?v={version}&sha={short_sha}" download="contagious-v{version}.apk"',
+              rf'href="(?:downloads/|https://github\.com/[^"]+/releases/latest/download/){re.escape(app_slug)}\.apk(?:\?[^"]*)?"\s+download(?:="[^"]*")?',
+              f'href="{release_url}" download="{app_slug}-v{version}.apk"',
               index_html,
           )
-          build_time = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          build_time = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
           index_html = re.sub(
               r"Download Android APK \(v[^)]+\)",
               f"Download Android APK (v{version} · {build_time})",
@@ -179,26 +215,27 @@ jobs:
           index_path.write_text(index_html, encoding="utf-8")
 
           readme_path = pathlib.Path("README.md")
-          readme = readme_path.read_text(encoding="utf-8")
-          readme = re.sub(
-              r"\(v[^,]+,\s*SHA-256:\s*[0-9a-fA-F]{64}\)",
-              f"(v{version}, SHA-256: {sha})",
-              readme,
-          )
-          readme_path.write_text(readme, encoding="utf-8")
+          if readme_path.exists():
+              readme = readme_path.read_text(encoding="utf-8")
+              readme = re.sub(
+                  r"\(v[^,]+,\s*SHA-256:\s*[0-9a-fA-F]{64}\)",
+                  f"(v{version}, SHA-256: {sha})",
+                  readme,
+              )
+              readme_path.write_text(readme, encoding="utf-8")
           EOF
 
-      - name: Commit updated APK and metadata
+      - name: Commit updated version metadata
         id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts docs/downloads/contagious.apk docs/index.html README.md
+          git add app/build.gradle.kts docs/index.html README.md
           if git diff --cached --quiet; then
             echo "No changes to commit."
             echo "pushed=false" >> "$GITHUB_OUTPUT"
           else
-            git commit -m "Build APK v${{ steps.version.outputs.name }} and update checksums [skip ci]"
+            git commit -m "Release v${{ steps.version.outputs.name }} and update checksums [skip ci]"
             git push
             echo "pushed=true" >> "$GITHUB_OUTPUT"
           fi
