@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -80,9 +82,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -260,10 +265,14 @@ fun FeedScreen(
     var hasUserScrolled by remember { mutableStateOf(false) }
     var lastScrollInteractionId by remember { mutableIntStateOf(0) }
     var activeBannerCountry by remember { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
             hasUserScrolled = true
             lastScrollInteractionId++
+            keyboardController?.hide()
+            focusManager.clearFocus()
         }
     }
     LaunchedEffect(viewedArticleCountry, hasUserScrolled, lastScrollInteractionId) {
@@ -585,6 +594,17 @@ fun FeedScreen(
                                                 }
                                             },
                                             singleLine = true,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                            keyboardActions = KeyboardActions(
+                                                onSearch = {
+                                                    keyboardController?.hide()
+                                                    focusManager.clearFocus()
+                                                },
+                                                onDone = {
+                                                    keyboardController?.hide()
+                                                    focusManager.clearFocus()
+                                                }
+                                            ),
                                             shape = RoundedCornerShape(14.dp),
                                             colors = OutlinedTextFieldDefaults.colors(
                                                 focusedContainerColor = ContagiousColors.Surface,

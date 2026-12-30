@@ -18,7 +18,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.contagious.app.data.WatchlistDigestScheduler
@@ -287,7 +290,9 @@ private fun ContagiousApp(
         }
     }
 
-    // System Back clears active search/quick-filters or returns to the Feed tab instead of exiting abruptly
+    // System Back clears active search/quick-filters or returns to the Feed tab instead of exiting abruptly.
+    // While the soft keyboard is open, disable BackHandler so Android dismisses the keyboard without clearing search.
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val hasActiveFeedFilter = currentTab == AppTab.FEED && (
         uiState.searchQuery.isNotBlank() ||
             uiState.quickJournalFilterId != null ||
@@ -296,7 +301,7 @@ private fun ContagiousApp(
             uiState.isWatchlistFilterActive
         )
     val hasActiveSavedSearch = currentTab == AppTab.SAVED && uiState.savedSearchQuery.isNotBlank()
-    BackHandler(enabled = currentTab != AppTab.FEED || hasActiveFeedFilter) {
+    BackHandler(enabled = !isImeVisible && (currentTab != AppTab.FEED || hasActiveFeedFilter)) {
         when {
             hasActiveSavedSearch -> viewModel.updateSavedSearchQuery("")
             currentTab == AppTab.CONFIG -> {
