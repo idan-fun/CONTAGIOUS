@@ -2174,6 +2174,44 @@ class ContagiousFeedTest {
             .filterNot { it in com.contagious.app.ui.components.DEDICATED_EMBLEM_JOURNAL_IDS }
         assertTrue("Journals missing dedicated logo emblem: $missing", missing.isEmpty())
     }
+
+    @Test
+    fun `computeSingleLinePresetWidths fits all 7 duration presets on one full-width row and wraps on overflow`() {
+        // Simulated natural widths (px at 3x density) for 7d, 14d, 30d, 60d, 90d, 180d, 365d
+        val naturalWidths = listOf(63, 83, 83, 83, 83, 103, 103)
+        val gapPx = 12 // 4dp at 3x
+        val compactPhoneInnerWidth = 888 // 296dp (360dp screen minus 64dp card/list insets)
+
+        val distributed = com.contagious.app.ui.screens.computeSingleLinePresetWidths(
+            naturalWidths = naturalWidths,
+            maxWidth = compactPhoneInnerWidth,
+            gapPx = gapPx
+        )
+        assertNotNull(distributed)
+        assertEquals(7, distributed!!.size)
+        // Exact full-width fill: sum of pill widths + 6 gaps == maxWidth
+        assertEquals(compactPhoneInnerWidth, distributed.sum() + gapPx * (distributed.size - 1))
+        // Extra width is distributed uniformly across pills (within 1px rounding)
+        val extras = distributed.zip(naturalWidths) { actual, natural -> actual - natural }
+        assertTrue(extras.all { it >= 30 })
+        assertTrue(extras.max() - extras.min() <= 1)
+
+        // Exact fit with zero spare space stays on one line without modifying natural widths
+        val exactWidth = naturalWidths.sum() + gapPx * (naturalWidths.size - 1)
+        assertEquals(
+            naturalWidths,
+            com.contagious.app.ui.screens.computeSingleLinePresetWidths(naturalWidths, exactWidth, gapPx)
+        )
+
+        // Overflow (e.g., extreme accessibility font scale) returns null to trigger wrap fallback
+        assertNull(
+            com.contagious.app.ui.screens.computeSingleLinePresetWidths(naturalWidths, exactWidth - 1, gapPx)
+        )
+        assertEquals(
+            emptyList<Int>(),
+            com.contagious.app.ui.screens.computeSingleLinePresetWidths(emptyList(), compactPhoneInnerWidth, gapPx)
+        )
+    }
 }
 
 
