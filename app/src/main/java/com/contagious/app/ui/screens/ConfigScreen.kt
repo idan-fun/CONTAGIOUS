@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -70,12 +71,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.model.ContagiousCatalog
@@ -378,9 +383,10 @@ fun ConfigScreen(
                         )
                     )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    SingleLineOrWrapRow(
+                        horizontalGap = 4.dp,
+                        verticalGap = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         DAY_PRESETS.forEach { preset ->
                             val isSelected = config.maxDaysToKeep == preset
@@ -393,15 +399,22 @@ fun ConfigScreen(
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
+                                    .semantics { selected = isSelected }
                                     .clickable(role = Role.Button) { onSetMaxDays(preset) }
                             ) {
-                                Text(
-                                    text = "${preset}d",
-                                    color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = "${preset}d",
+                                        color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
@@ -1517,3 +1530,144 @@ private fun CollapsibleSectionCard(
         }
     }
 }
+
+/**
+ * Computes exact per-item widths to fit all items on a single full-width row, distributing spare
+ * space evenly across items so horizontal padding stays uniform. Returns `null` when natural
+ * widths plus gaps exceed [maxWidth], signaling multi-line wrap fallback.
+ */
+internal fun computeSingleLinePresetWidths(
+    naturalWidths: List<Int>,
+    maxWidth: Int,
+    gapPx: Int
+): List<Int>? {
+    if (naturalWidths.isEmpty()) return emptyList()
+    if (maxWidth <= 0 || naturalWidths.any { it < 0 }) return null
+    val safeGap = gapPx.coerceAtLeast(0).toLong()
+    val totalGaps = safeGap * (naturalWidths.size - 1)
+    val totalMinWidth = naturalWidths.fold(0L) { acc, w -> acc + w } + totalGaps
+    if (totalMinWidth > maxWidth.toLong()) return null
+
+    val extraTotal = (maxWidth.toLong() - totalMinWidth).toInt()
+    val baseExtra = extraTotal / naturalWidths.size
+    val remainder = extraTotal % naturalWidths.size
+    return naturalWidths.mapIndexed { index, width ->
+        width + baseExtra + if (index < remainder) 1 else 0
+    }
+}
+
+/**
+ * Places compact preset pills on a single full-width row whenever their natural widths fit,
+ * expanding each pill uniformly to align cleanly with surrounding controls. Falls back to
+ * multi-line wrapping on ultra-narrow viewports or large accessibility font scales.
+ */
+@Composable
+private fun SingleLineOrWrapRow(
+    horizontalGap: Dp,
+    verticalGap: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        if (measurables.isEmpty()) {
+            return@Layout layout(constraints.minWidth, constraints.minHeight) {}
+        }
+
+        val hGapPx = horizontalGap.roundToPx()
+        val vGapPx = verticalGap.roundToPx()
+        val maxWidth = constraints.maxWidth
+        val naturalWidths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val singleLineWidths = if (constraints.hasBoundedWidth) {
+            computeSingleLinePresetWidths(
+                naturalWidths = naturalWidths,
+                maxWidth = maxWidth,
+                gapPx = hGapPx
+            )
+        } else {
+            null
+        }
+
+        if (singleLineWidths != null) {
+            val placeables = measurables.mapIndexed { index, measurable ->
+                val targetWidth = singleLineWidths[index].coerceAtLeast(0)
+                measurable.measure(
+                    constraints.copy(
+                        minWidth = targetWidth,
+                        maxWidth = targetWidth,
+                        minHeight = 0
+                    )
+                )
+            }
+            val rowHeight = placeables.maxOf { it.height }
+            layout(
+                maxWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
+                rowHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+            ) {
+                var x = 0
+                placeables.forEach { placeable ->
+                    placeable.placeRelative(x, (rowHeight - placeable.height) / 2)
+                    x += placeable.width + hGapPx
+                }
+            }
+        } else {
+            val wrapExtraPx = 8.dp.roundToPx()
+            val placeables = measurables.mapIndexed { index, measurable ->
+                val preferred = (naturalWidths[index] + wrapExtraPx).coerceAtLeast(0)
+                val targetWidth = if (constraints.hasBoundedWidth) {
+                    preferred.coerceAtMost(maxWidth)
+                } else {
+                    preferred
+                }
+                measurable.measure(
+                    constraints.copy(
+                        minWidth = targetWidth,
+                        maxWidth = targetWidth,
+                        minHeight = 0
+                    )
+                )
+            }
+
+            val rows = mutableListOf<MutableList<Placeable>>()
+            var currentRow = mutableListOf<Placeable>()
+            var currentRowWidth = 0
+            placeables.forEach { placeable ->
+                val needed = if (currentRow.isEmpty()) placeable.width else hGapPx + placeable.width
+                if (currentRow.isNotEmpty() && constraints.hasBoundedWidth && currentRowWidth + needed > maxWidth) {
+                    rows.add(currentRow)
+                    currentRow = mutableListOf(placeable)
+                    currentRowWidth = placeable.width
+                } else {
+                    currentRow.add(placeable)
+                    currentRowWidth += needed
+                }
+            }
+            if (currentRow.isNotEmpty()) rows.add(currentRow)
+
+            val rowHeights = rows.map { row -> row.maxOf { it.height } }
+            val totalHeight = rowHeights.sum() + vGapPx * (rows.size - 1).coerceAtLeast(0)
+            val layoutWidth = if (constraints.hasBoundedWidth) {
+                maxWidth
+            } else {
+                rows.maxOf { row ->
+                    row.sumOf { it.width } + hGapPx * (row.size - 1).coerceAtLeast(0)
+                }
+            }
+            layout(
+                layoutWidth.coerceIn(constraints.minWidth, constraints.maxWidth),
+                totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+            ) {
+                var y = 0
+                rows.forEachIndexed { rowIndex, row ->
+                    val rowHeight = rowHeights[rowIndex]
+                    var x = 0
+                    row.forEach { placeable ->
+                        placeable.placeRelative(x, y + (rowHeight - placeable.height) / 2)
+                        x += placeable.width + hGapPx
+                    }
+                    y += rowHeight + vGapPx
+                }
+            }
+        }
+    }
+}
+
