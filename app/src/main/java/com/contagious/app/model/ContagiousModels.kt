@@ -41,7 +41,8 @@ data class ScientificJournal(
     val isOpenAccess: Boolean,
     val primaryColorHex: Long,
     val accentColorHex: Long,
-    val textColorHex: Long = 0xFFFFFFFF
+    val textColorHex: Long = 0xFFFFFFFF,
+    val isDefaultPreset: Boolean = true
 )
 
 @Serializable
@@ -138,9 +139,12 @@ object ContagiousCatalog {
 
     private class CatalogIndex(val specialty: com.contagious.app.specialty.SpecialtyConfig) {
         val defaultCategoryIds: Set<String> = specialty.categories.map { it.id }.toSet()
-        val defaultJournalIds: Set<String> = specialty.journals.map { it.id }.toSet()
+        val defaultJournals: List<ScientificJournal> = specialty.journals.filter { it.isDefaultPreset }
+        val optionalJournals: List<ScientificJournal> = specialty.journals.filter { !it.isDefaultPreset }
+        val defaultJournalIds: Set<String> = defaultJournals.map { it.id }.toSet()
         val journalByIdMap: Map<String, ScientificJournal> = specialty.journals.associateBy { it.id }
         val categoryByIdMap: Map<String, DiseaseCategory> = specialty.categories.associateBy { it.id }
+        val journalsByLongestName: List<ScientificJournal> = specialty.journals.sortedByDescending { it.name.length }
         val journalByIssnMap: Map<String, ScientificJournal> = buildMap {
             specialty.journals.forEach { journal ->
                 put(journal.issn.trim().uppercase(), journal)
@@ -148,6 +152,11 @@ object ContagiousCatalog {
             }
         }
     }
+
+    private val NON_ALNUM_TITLE_REGEX = Regex("[^a-z0-9]+")
+
+    private fun normalizeJournalTitle(raw: String): String =
+        NON_ALNUM_TITLE_REGEX.replace(raw.trim().lowercase(), " ").trim()
 
     @Volatile
     private var cachedIndex: CatalogIndex = CatalogIndex(com.contagious.app.specialty.ActiveSpecialty.current)
@@ -165,11 +174,41 @@ object ContagiousCatalog {
     val journals: List<ScientificJournal>
         get() = index().specialty.journals
 
+    val defaultJournals: List<ScientificJournal>
+        get() = index().defaultJournals
+
+    val optionalJournals: List<ScientificJournal>
+        get() = index().optionalJournals
+
     val defaultCategoryIds: Set<String>
         get() = index().defaultCategoryIds
 
     val defaultJournalIds: Set<String>
         get() = index().defaultJournalIds
+
+    fun searchOptionalJournals(query: String, limit: Int = 8): List<ScientificJournal> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        return index().optionalJournals
+            .mapNotNull { j ->
+                val name = j.name.lowercase()
+                val shortCode = j.shortCode.lowercase()
+                val subtitle = j.mastheadSubtitle.lowercase()
+                val publisher = j.publisher.lowercase()
+                val score = when {
+                    shortCode == q || name == q -> 0
+                    name.startsWith(q) || shortCode.startsWith(q) -> 1
+                    name.split(" ", "-", "&").any { it.startsWith(q) } -> 2
+                    name.contains(q) || shortCode.contains(q) || subtitle.contains(q) -> 3
+                    publisher.contains(q) -> 4
+                    else -> null
+                }
+                score?.let { it to j }
+            }
+            .sortedWith(compareBy<Pair<Int, ScientificJournal>> { it.first }.thenByDescending { it.second.impactFactor })
+            .take(limit)
+            .map { it.second }
+    }
 
     fun journalById(id: String): ScientificJournal? = index().journalByIdMap[id]
 
@@ -194,14 +233,39 @@ object ContagiousCatalog {
         for (issn in candidates) {
             idx.journalByIssnMap[issn]?.let { return it }
         }
-        val normalizedTitle = titleRaw?.trim()?.lowercase() ?: return null
-        return idx.specialty.journals.firstOrNull { j ->
-            val jLower = j.name.lowercase()
-            normalizedTitle == jLower ||
-                normalizedTitle.contains(jLower) ||
-                jLower.contains(normalizedTitle) ||
-                normalizedTitle == j.mastheadSubtitle.lowercase()
+        val rawTitle = titleRaw?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        val normTitle = normalizeJournalTitle(rawTitle)
+        val strippedTitle = normTitle.removePrefix("the ").trim()
+
+        // 1. Exact journal name (with or without leading "The") across ALL journals first
+        idx.specialty.journals.firstOrNull { j ->
+            val jNorm = normalizeJournalTitle(j.name)
+            val jStripped = jNorm.removePrefix("the ").trim()
+            normTitle == jNorm || strippedTitle == jStripped
+        }?.let { return it }
+
+        // 2. Exact shortCode (e.g., "NEJM", "BMJ", "PNAS", "CID")
+        idx.specialty.journals.firstOrNull { j ->
+            normTitle == normalizeJournalTitle(j.shortCode)
+        }?.let { return it }
+
+        // 3. Multi-word substring fallback ordered longest journal name first so short single-word
+        //    titles ("Science", "Nature", "Cell", "Gut", "Vaccine") never hijack longer titles.
+        idx.journalsByLongestName.firstOrNull { j ->
+            val jNorm = normalizeJournalTitle(j.name)
+            val jStripped = jNorm.removePrefix("the ").trim()
+            jStripped.contains(' ') && (
+                strippedTitle.contains(jStripped) ||
+                    (strippedTitle.contains(' ') && jStripped.contains(strippedTitle))
+                )
+        }?.let { return it }
+
+        // 4. Unique mastheadSubtitle (e.g., "N ENGL J MED", "J AM MED ASSOC"), skipping shared
+        //    publisher subtitles like "NATURE", "ELSEVIER", or "ASM JOURNALS".
+        val subtitleMatches = idx.specialty.journals.filter { j ->
+            rawTitle == j.mastheadSubtitle.lowercase()
         }
+        return subtitleMatches.singleOrNull()
     }
 
     fun classifyCategories(title: String, abstractText: String): List<String> {
@@ -251,8 +315,10 @@ object FeedEngine {
             .filter {
                 if (!quickJournalId.isNullOrBlank()) {
                     it.journalId == quickJournalId
+                } else if (config.selectedJournalIds.isEmpty()) {
+                    it.journalId in ContagiousCatalog.defaultJournalIds
                 } else {
-                    config.selectedJournalIds.isEmpty() || it.journalId in config.selectedJournalIds
+                    it.journalId in config.selectedJournalIds
                 }
             }
             .filter { article ->

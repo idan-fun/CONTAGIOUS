@@ -220,7 +220,7 @@ class ContagiousFeedTest {
     fun `matches OFID and JAC by ISSN`() {
         assertEquals("ofid", ContagiousCatalog.matchJournal("2328-8957", null, null)?.id)
         assertEquals("jac", ContagiousCatalog.matchJournal(null, "1460-2091", null)?.id)
-        assertTrue(ContagiousCatalog.journals.all { it.impactFactor >= 3.0 })
+        assertTrue(ContagiousCatalog.defaultJournals.all { it.impactFactor >= 3.0 })
     }
 
     @Test
@@ -1980,7 +1980,195 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `optional medical and life science journals are excluded from default preset and searchable by type-ahead`() {
+        val defaultIds = ContagiousCatalog.defaultJournalIds
+        val optionalJournals = ContagiousCatalog.optionalJournals
+        assertTrue(optionalJournals.size >= 30)
+        assertTrue(optionalJournals.none { it.id in defaultIds })
+        assertTrue("bmj" !in defaultIds)
+        assertTrue("nature" !in defaultIds)
+        assertTrue("cell" !in defaultIds)
+        assertTrue("lancet_id" in defaultIds)
+
+        // All journal IDs across default + optional are unique
+        val allIds = ContagiousCatalog.journals.map { it.id }
+        assertEquals(allIds.size, allIds.toSet().size)
+
+        // Blank query returns empty
+        assertTrue(ContagiousCatalog.searchOptionalJournals("   ").isEmpty())
+
+        // Exact shortCode / prefix match ranks first
+        val bmjMatches = ContagiousCatalog.searchOptionalJournals("bmj")
+        assertTrue(bmjMatches.isNotEmpty())
+        assertEquals("bmj", bmjMatches.first().id)
+
+        val natureMatches = ContagiousCatalog.searchOptionalJournals("nat")
+        assertTrue(natureMatches.any { it.id == "nature" })
+        assertEquals("nature", natureMatches.first().id)
+
+        val pedsMatches = ContagiousCatalog.searchOptionalJournals("pediat")
+        assertTrue(pedsMatches.any { it.id == "pediatrics" })
+        assertTrue(pedsMatches.any { it.id == "jama_pediatrics" })
+        assertTrue(pedsMatches.any { it.id == "pidj" })
+
+        // Publisher match also works
+        val aaasMatches = ContagiousCatalog.searchOptionalJournals("AAAS")
+        assertTrue(aaasMatches.any { it.id == "science" })
+        assertTrue(aaasMatches.any { it.id == "sci_adv" })
+
+        // Microbiome must be ID-scoped so soil/plant microbiome papers do not leak in
+        assertTrue(ContagiousCatalog.journalById("microbiome")?.isGeneralMedicine == true)
+    }
+
+    @Test
+    fun `broad optional journals enforce TITLE_ABS ID scoping and reject lab-reagent false positives`() = runTest {
+        val idConfig = com.contagious.app.specialty.InfectiousDiseasesConfig
+        assertTrue(idConfig.generalMedicineScopeQuery.startsWith("TITLE_ABS:"))
+
+        // Real ID articles from broad journals pass client-side guard
+        assertTrue(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Maternal RSV vaccination prevents severe infant bronchiolitis",
+                abstractText = "Phase 3 randomized clinical trial evaluating vaccine efficacy."
+            )
+        )
+        assertTrue(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Gut microbiome restoration against recurrent Clostridioides difficile infection",
+                abstractText = "Live biotherapeutic reduced recurrence compared with placebo."
+            )
+        )
+
+        // Lab-reagent false positives & non-ID clinical trials are rejected
+        assertFalse(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Adeno-associated viral vector gene therapy restores retinal photoreceptors",
+                abstractText = "AAV-mediated delivery of RPE65 improved visual acuity in mice."
+            )
+        )
+        assertFalse(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Lentiviral vector CRISPR screen identifies glioma dependencies",
+                abstractText = "Cells underwent lentiviral transduction and puromycin antibiotic selection."
+            )
+        )
+        assertFalse(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Rhizosphere microbiome shifts under drought stress in wheat soils",
+                abstractText = "Soil metagenomic survey across agricultural plots."
+            )
+        )
+        assertFalse(
+            idConfig.isScopedJournalArticleRelevant(
+                title = "Phase 3 clinical trial of PCSK9 monoclonal antibody in hyperlipidemia",
+                abstractText = "Randomized trial assessing LDL cholesterol reduction."
+            )
+        )
+
+        // EuropePmcClient intersects TITLE_ABS ID scope with categoryClause (never replacing ID scope)
+        // and drops lab-vector false positives parsed from broad journals while keeping real ID papers
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "hitCount": 2,
+                  "resultList": {
+                    "result": [
+                      {
+                        "id": "nat_false_pos",
+                        "pmid": "8800001",
+                        "doi": "10.1038/s41586-026-00001-1",
+                        "title": "Adeno-associated viral vector gene therapy for retinal dystrophy",
+                        "abstractText": "AAV vector delivery restored retinal function in non-human primates.",
+                        "firstPublicationDate": "2026-12-24",
+                        "journalInfo": { "journal": { "title": "Nature", "issn": "0028-0836" } }
+                      },
+                      {
+                        "id": "nat_real_id",
+                        "pmid": "8800002",
+                        "doi": "10.1038/s41586-026-00002-2",
+                        "title": "Broadly neutralizing antibody protects against H5N1 influenza infection",
+                        "abstractText": "Monoclonal antibody therapy protected ferrets from lethal influenza.",
+                        "firstPublicationDate": "2026-12-25",
+                        "journalInfo": { "journal": { "title": "Nature", "issn": "0028-0836" } }
+                      }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+        server.start()
+        try {
+            val client = EuropePmcClient(baseUrl = server.url("/search").toString())
+            val config = FeedConfig(
+                selectedJournalIds = setOf("nature"),
+                selectedCategoryIds = setOf("diagnostics"), // broad terms like "clinical trial", "monoclonal antibody"
+                maxDaysToKeep = 14
+            )
+            val result = client.fetchRecentArticles(config = config, today = today)
+            val sentQuery = server.takeRequest().requestUrl?.queryParameter("query").orEmpty()
+            assertTrue(sentQuery.contains("TITLE_ABS:"))
+            assertTrue(sentQuery.contains("monoclonal antibody"))
+            assertTrue(sentQuery.contains("AND"))
+            assertEquals(listOf("10.1038/s41586-026-00002-2"), result.articles.map { it.id })
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `matchJournal avoids short-title substring collisions and empty selection defaults to default preset`() {
+        // Exact single-word titles still resolve accurately
+        assertEquals("science", ContagiousCatalog.matchJournal(null, null, "Science")?.id)
+        assertEquals("nature", ContagiousCatalog.matchJournal(null, null, "Nature")?.id)
+        assertEquals("cell", ContagiousCatalog.matchJournal(null, null, "Cell")?.id)
+        assertEquals("bmj", ContagiousCatalog.matchJournal(null, null, "BMJ")?.id)
+        assertEquals("bmj", ContagiousCatalog.matchJournal(null, null, "The BMJ")?.id)
+
+        // Longer related titles are NOT hijacked by shorter single-word catalog entries
+        assertEquals("sci_adv", ContagiousCatalog.matchJournal(null, null, "Science Advances")?.id)
+        assertEquals("sci_transl_med", ContagiousCatalog.matchJournal(null, null, "Science Translational Medicine")?.id)
+        assertEquals("nat_comm", ContagiousCatalog.matchJournal(null, null, "Nature Communications")?.id)
+        assertEquals("cell_host_microbe", ContagiousCatalog.matchJournal(null, null, "Cell Host & Microbe")?.id)
+        assertNull(ContagiousCatalog.matchJournal(null, null, "Nature Reviews Genetics"))
+        assertNull(ContagiousCatalog.matchJournal(null, null, "Gut Pathogens"))
+
+        // Empty selectedJournalIds in FeedEngine.processFeed defaults to default preset (excludes cached optional journals)
+        val natureArticle = sampleArticles.first().copy(
+            id = "opt_nature_1",
+            journalId = "nature",
+            journalName = "Nature"
+        )
+        val emptySelectionConfig = FeedConfig(
+            selectedCategoryIds = emptySet(),
+            selectedJournalIds = emptySet(),
+            maxDaysToKeep = 30
+        )
+        val processedDefault = FeedEngine.processFeed(
+            articles = listOf(sampleArticles.first(), natureArticle),
+            config = emptySelectionConfig,
+            today = today
+        )
+        assertEquals(listOf(sampleArticles.first().id), processedDefault.map { it.id })
+
+        // Explicitly selecting "nature" includes it
+        val withNatureConfig = emptySelectionConfig.copy(
+            selectedJournalIds = ContagiousCatalog.defaultJournalIds + "nature"
+        )
+        val processedWithNature = FeedEngine.processFeed(
+            articles = listOf(sampleArticles.first(), natureArticle),
+            config = withNatureConfig,
+            today = today
+        )
+        assertEquals(setOf(sampleArticles.first().id, "opt_nature_1"), processedWithNature.map { it.id }.toSet())
+    }
 }
+
+
 
 
 

@@ -821,7 +821,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectHighImpactJournals() {
-        val topIds = ContagiousCatalog.journals
+        val topIds = ContagiousCatalog.defaultJournals
             .filter { it.impactFactor >= 15.0 }
             .map { it.id }
             .toSet()

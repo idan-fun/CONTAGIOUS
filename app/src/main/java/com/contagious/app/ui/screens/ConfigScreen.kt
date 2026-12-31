@@ -153,11 +153,16 @@ fun ConfigScreen(
     var watchlistDraft by rememberSaveable { mutableStateOf("") }
     var categoriesExpanded by rememberSaveable { mutableStateOf(false) }
     var journalsExpanded by rememberSaveable { mutableStateOf(false) }
+    var extraJournalSearchQuery by rememberSaveable { mutableStateOf("") }
     var journalSearchQuery by rememberSaveable { mutableStateOf("") }
     var journalViewFilter by rememberSaveable { mutableStateOf(JournalViewFilter.ALL) }
 
     val totalCategories = ContagiousCatalog.categories.size
-    val totalJournals = ContagiousCatalog.journals.size
+    val defaultJournalCount = ContagiousCatalog.defaultJournals.size
+    val optionalJournalCount = ContagiousCatalog.optionalJournals.size
+    val addedOptionalJournals = remember(config.selectedJournalIds) {
+        ContagiousCatalog.optionalJournals.filter { it.id in config.selectedJournalIds }
+    }
 
     val watchlistSummary = when (config.watchlistKeywords.size) {
         0 -> "None"
@@ -169,15 +174,22 @@ fun ConfigScreen(
         totalCategories -> "All $totalCategories"
         else -> "${config.selectedCategoryIds.size} of $totalCategories"
     }
-    val journalSummary = when (config.selectedJournalIds.size) {
-        0 -> "All (unfiltered)"
-        totalJournals -> "All $totalJournals"
-        else -> "${config.selectedJournalIds.size} of $totalJournals"
+    val journalSummary = when {
+        config.selectedJournalIds.isEmpty() -> "Default ($defaultJournalCount)"
+        addedOptionalJournals.isNotEmpty() ->
+            "${config.selectedJournalIds.size} (+${addedOptionalJournals.size} extra)"
+        config.selectedJournalIds.size == defaultJournalCount -> "Default ($defaultJournalCount)"
+        else -> "${config.selectedJournalIds.size} of $defaultJournalCount"
     }
 
-    val filteredJournals = remember(journalSearchQuery, journalViewFilter) {
+    val optionalJournalMatches = remember(extraJournalSearchQuery) {
+        ContagiousCatalog.searchOptionalJournals(extraJournalSearchQuery, limit = 8)
+    }
+
+    val filteredJournals = remember(journalSearchQuery, journalViewFilter, addedOptionalJournals) {
         val q = journalSearchQuery.trim().lowercase()
-        ContagiousCatalog.journals.filter { j ->
+        val baseList = ContagiousCatalog.defaultJournals + addedOptionalJournals
+        baseList.filter { j ->
             val matchesFilter = when (journalViewFilter) {
                 JournalViewFilter.ALL -> true
                 JournalViewFilter.OPEN_ACCESS -> j.isOpenAccess
@@ -889,19 +901,244 @@ fun ConfigScreen(
             item(key = "journals") {
                 CollapsibleSectionCard(
                     title = "Leading Journals",
-                    subtitle = "Select specific ${com.contagious.app.specialty.ActiveSpecialty.current.disciplineName.lowercase()} & high-impact medical journals",
+                    subtitle = "Select default ${com.contagious.app.specialty.ActiveSpecialty.current.disciplineName.lowercase()} journals or add more medical & life science titles",
                     badgeText = journalSummary,
                     expanded = journalsExpanded,
                     onToggleExpanded = { journalsExpanded = !journalsExpanded }
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // Search within journals
+                        // Type-ahead finder for optional medical & life science journals
+                        if (optionalJournalCount > 0) {
+                            Surface(
+                                color = ContagiousColors.SurfaceElevated,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Add medical & life science journals",
+                                            color = ContagiousColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            color = ContagiousColors.EmeraldContainer,
+                                            shape = RoundedCornerShape(999.dp)
+                                        ) {
+                                            Text(
+                                                text = "$optionalJournalCount more",
+                                                color = ContagiousColors.Emerald,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = extraJournalSearchQuery,
+                                        onValueChange = { extraJournalSearchQuery = it },
+                                        placeholder = {
+                                            Text(
+                                                text = "Type a journal (e.g., Nature, Cell, BMJ, Pediatrics)…",
+                                                color = ContagiousColors.TextMuted,
+                                                fontSize = 12.5.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Add,
+                                                contentDescription = null,
+                                                tint = ContagiousColors.Emerald,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (extraJournalSearchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { extraJournalSearchQuery = "" }) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Clear journal finder",
+                                                        tint = ContagiousColors.TextMuted,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedContainerColor = ContagiousColors.Canvas,
+                                            unfocusedContainerColor = ContagiousColors.Canvas,
+                                            focusedBorderColor = ContagiousColors.Emerald,
+                                            unfocusedBorderColor = ContagiousColors.SurfaceBorder,
+                                            focusedTextColor = ContagiousColors.TextPrimary,
+                                            unfocusedTextColor = ContagiousColors.TextPrimary
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    if (extraJournalSearchQuery.isNotBlank()) {
+                                        if (optionalJournalMatches.isEmpty()) {
+                                            val qLower = extraJournalSearchQuery.trim().lowercase()
+                                            val matchingDefaults = ContagiousCatalog.defaultJournals.filter { j ->
+                                                j.name.lowercase().contains(qLower) ||
+                                                    j.shortCode.lowercase().contains(qLower)
+                                            }.take(2)
+                                            val emptyText = if (matchingDefaults.isNotEmpty()) {
+                                                val names = matchingDefaults.joinToString(", ") { it.name }
+                                                "Already in your default journals list below ($names)"
+                                            } else {
+                                                "No additional journals matching \"${extraJournalSearchQuery.trim()}\""
+                                            }
+                                            Text(
+                                                text = emptyText,
+                                                color = ContagiousColors.TextMuted,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                            )
+                                        } else {
+                                            val scopeBadgeLabel = com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeBadgeLabel
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                optionalJournalMatches.forEach { journal ->
+                                                    val isAdded = journal.id in config.selectedJournalIds
+                                                    Surface(
+                                                        color = if (isAdded) ContagiousColors.SelectedJournalSurface else ContagiousColors.Canvas,
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (isAdded) ContagiousColors.Emerald.copy(alpha = 0.65f) else ContagiousColors.SurfaceBorder
+                                                        ),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .clickable {
+                                                                onToggleJournal(journal.id)
+                                                                if (!isAdded) {
+                                                                    extraJournalSearchQuery = ""
+                                                                }
+                                                            }
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            JournalLogoBadge(
+                                                                journal = journal,
+                                                                fallbackTitle = journal.name,
+                                                                size = 34.dp
+                                                            )
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = journal.name,
+                                                                    color = ContagiousColors.TextPrimary,
+                                                                    fontSize = 13.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = buildString {
+                                                                        append(journal.publisher)
+                                                                        append(" · IF %.1f".format(journal.impactFactor))
+                                                                        if (journal.isGeneralMedicine) append(" · $scopeBadgeLabel")
+                                                                    },
+                                                                    color = ContagiousColors.TextMuted,
+                                                                    fontSize = 11.sp,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Surface(
+                                                                color = if (isAdded) ContagiousColors.EmeraldContainer else ContagiousColors.SkyContainer,
+                                                                shape = RoundedCornerShape(999.dp)
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = if (isAdded) Icons.Default.Check else Icons.Default.Add,
+                                                                        contentDescription = null,
+                                                                        tint = if (isAdded) ContagiousColors.Emerald else ContagiousColors.Sky,
+                                                                        modifier = Modifier.size(13.dp)
+                                                                    )
+                                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                                    Text(
+                                                                        text = if (isAdded) "Added" else "Add",
+                                                                        color = if (isAdded) ContagiousColors.Emerald else ContagiousColors.Sky,
+                                                                        fontSize = 11.5.sp,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (addedOptionalJournals.isNotEmpty()) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            addedOptionalJournals.forEach { extra ->
+                                                Surface(
+                                                    color = ContagiousColors.EmeraldContainer,
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    border = BorderStroke(1.dp, ContagiousColors.Emerald.copy(alpha = 0.55f)),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clickable { onToggleJournal(extra.id) }
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(start = 10.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = extra.name,
+                                                            color = ContagiousColors.Emerald,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Icon(
+                                                            imageVector = Icons.Default.Close,
+                                                            contentDescription = "Remove ${extra.name}",
+                                                            tint = ContagiousColors.Emerald,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Search within active & default journals
                         OutlinedTextField(
                             value = journalSearchQuery,
                             onValueChange = { journalSearchQuery = it },
                             placeholder = {
                                 Text(
-                                    text = "Filter journals by name or publisher…",
+                                    text = "Filter active journals by name or publisher…",
                                     color = ContagiousColors.TextMuted,
                                     fontSize = 13.sp
                                 )
@@ -974,7 +1211,7 @@ fun ConfigScreen(
                             horizontalArrangement = Arrangement.End
                         ) {
                             TextButton(onClick = onSelectAllJournals) {
-                                Text("All", color = ContagiousColors.Emerald, fontWeight = FontWeight.Bold)
+                                Text("Default", color = ContagiousColors.Emerald, fontWeight = FontWeight.Bold)
                             }
                             TextButton(onClick = onSelectHighImpactJournals) {
                                 Text("IF ≥ 15", color = ContagiousColors.TeaGold, fontWeight = FontWeight.Bold)

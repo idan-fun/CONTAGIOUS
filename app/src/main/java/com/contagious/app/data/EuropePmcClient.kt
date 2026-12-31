@@ -73,8 +73,10 @@ class EuropePmcClient(
         config: FeedConfig,
         today: LocalDate = LocalDate.now()
     ): FetchFeedResult = withContext(Dispatchers.IO) {
-        val journalsToQuery = ContagiousCatalog.journals.filter {
-            config.selectedJournalIds.isEmpty() || it.id in config.selectedJournalIds
+        val journalsToQuery = if (config.selectedJournalIds.isEmpty()) {
+            ContagiousCatalog.defaultJournals
+        } else {
+            ContagiousCatalog.journals.filter { it.id in config.selectedJournalIds }
         }
         if (journalsToQuery.isEmpty()) {
             return@withContext FetchFeedResult(emptyList(), isOfflineSample = false)
@@ -113,15 +115,16 @@ class EuropePmcClient(
         }
 
         if (generalJournals.isNotEmpty()) {
-            val issnClause = buildIssnClause(generalJournals)
-            val topicClause = categoryClause
-                ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
-            val q = buildString {
-                append(issnClause)
-                if (topicClause != null) append(" AND ").append(topicClause)
-                append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+            val topicClause = buildGeneralMedicineTopicClause(categoryClause)
+            generalJournals.chunked(6).forEach { batch ->
+                val issnClause = buildIssnClause(batch)
+                val q = buildString {
+                    append(issnClause)
+                    if (topicClause != null) append(" AND ").append(topicClause)
+                    append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                }
+                queries.add(q to pageSize)
             }
-            queries.add(q to pageSize)
         }
 
         val fetchedArticles = mutableListOf<Article>()
@@ -166,8 +169,10 @@ class EuropePmcClient(
         config: FeedConfig,
         today: LocalDate = LocalDate.now()
     ): Flow<FetchFeedProgress> = flow {
-        val journalsToQuery = ContagiousCatalog.journals.filter {
-            config.selectedJournalIds.isEmpty() || it.id in config.selectedJournalIds
+        val journalsToQuery = if (config.selectedJournalIds.isEmpty()) {
+            ContagiousCatalog.defaultJournals
+        } else {
+            ContagiousCatalog.journals.filter { it.id in config.selectedJournalIds }
         }
         if (journalsToQuery.isEmpty()) {
             emit(FetchFeedProgress(emptyList(), isOfflineSample = false, isLoadingMore = false, totalHits = 0))
@@ -216,15 +221,16 @@ class EuropePmcClient(
                 }
             }
             if (generalJournals.isNotEmpty()) {
-                val issnClause = buildIssnClause(generalJournals)
-                val topicClause = categoryClause
-                    ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
-                val q = buildString {
-                    append(issnClause)
-                    if (topicClause != null) append(" AND ").append(topicClause)
-                    append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                val topicClause = buildGeneralMedicineTopicClause(categoryClause)
+                generalJournals.chunked(6).forEach { batch ->
+                    val issnClause = buildIssnClause(batch)
+                    val q = buildString {
+                        append(issnClause)
+                        if (topicClause != null) append(" AND ").append(topicClause)
+                        append(" AND FIRST_PDATE:[$fromDate TO $toDate]")
+                    }
+                    queries.add(q)
                 }
-                queries.add(q)
             }
 
             val activeCursors = queries.associateWith { "*" }.toMutableMap()
@@ -568,6 +574,17 @@ class EuropePmcClient(
         } + ")"
     }
 
+    private fun buildGeneralMedicineTopicClause(categoryClause: String?): String? {
+        val scopeQuery = com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return when {
+            scopeQuery != null && categoryClause != null -> "($scopeQuery AND $categoryClause)"
+            scopeQuery != null -> scopeQuery
+            else -> categoryClause
+        }
+    }
+
     private data class EpmcSearchPage(
         val articles: List<Article>,
         val nextCursorMark: String?,
@@ -667,6 +684,15 @@ class EuropePmcClient(
         val fullTextUrl = resolveFullTextUrl(item) ?: return null
         val pubDate = normalizeDate(item.firstPublicationDate, item.pubYear)
         val keywords = extractKeywords(item)
+        if (matchedJournal.isGeneralMedicine &&
+            !com.contagious.app.specialty.ActiveSpecialty.current.isScopedJournalArticleRelevant(
+                title = cleanTitle,
+                abstractText = rawAbstract,
+                keywords = keywords
+            )
+        ) {
+            return null
+        }
         val categoryContext = rawAbstract.ifBlank { keywords.joinToString(" ") }
         val categories = ContagiousCatalog.classifyCategories(cleanTitle, categoryContext)
         val stableId = item.doi?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }
