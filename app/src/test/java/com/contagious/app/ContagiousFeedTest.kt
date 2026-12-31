@@ -1392,7 +1392,7 @@ class ContagiousFeedTest {
     @Test
     fun `swapping ActiveSpecialty isolates catalog, classification, share header, and Europe PMC queries`() = runTest {
         val original = com.contagious.app.specialty.ActiveSpecialty.current
-        val recordedQueries = mutableListOf<String>()
+        val recordedQueries = java.util.concurrent.CopyOnWriteArrayList<String>()
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
