@@ -43,5 +43,5 @@ Compact agent guide for `idan-fun/CONTAGIOUS` (Android Kotlin + Jetpack Compose 
 ## Git & PR Workflow
 1. Branch from up-to-date `main`; keep commits focused.
 2. Run local verification before pushing; push and open PR with `gh pr create --head <branch> --base main`.
-3. **Wait for explicit user approval (`Merge`)** before merging; then run `gh pr checks <PR> --watch` (when CI applies) → `gh pr merge <PR> --squash --delete-branch` → `git checkout main && git pull --ff-only origin main`.
+3. **Auto-merge when confident**: When confident with the change, merge automatically without asking — run `gh pr checks <PR> --watch` (when CI applies) → `gh pr merge <PR> --squash --delete-branch` → `git checkout main && git pull --ff-only origin main`. Only pause for user approval if a change is risky, ambiguous, or needs design confirmation.
 4. Review and update `AGENTS.md` in any PR that adds/moves files or changes build, CI, or domain invariants.
