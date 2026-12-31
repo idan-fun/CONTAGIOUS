@@ -235,12 +235,7 @@ fun ConfigScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
-                    val doneLabel = if (!uiState.isLoading && uiState.visibleArticles.isNotEmpty()) {
-                        "Done (${uiState.visibleArticles.size})"
-                    } else {
-                        "Done"
-                    }
-                    Text(doneLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Done", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         }
