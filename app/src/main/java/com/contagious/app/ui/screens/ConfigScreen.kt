@@ -579,9 +579,10 @@ fun ConfigScreen(
                         )
                     )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    SingleLineOrWrapRow(
+                        horizontalGap = 4.dp,
+                        verticalGap = 6.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         FONT_PRESETS.forEach { (scale, label) ->
                             val isSelected = kotlin.math.abs(config.fontScale - scale) < 0.03f
@@ -594,15 +595,22 @@ fun ConfigScreen(
                                 ),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
+                                    .semantics { selected = isSelected }
                                     .clickable(role = Role.Button) { onSetFontScale(scale) }
                             ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                     }
