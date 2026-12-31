@@ -989,8 +989,19 @@ fun ConfigScreen(
 
                                     if (extraJournalSearchQuery.isNotBlank()) {
                                         if (optionalJournalMatches.isEmpty()) {
+                                            val qLower = extraJournalSearchQuery.trim().lowercase()
+                                            val matchingDefaults = ContagiousCatalog.defaultJournals.filter { j ->
+                                                j.name.lowercase().contains(qLower) ||
+                                                    j.shortCode.lowercase().contains(qLower)
+                                            }.take(2)
+                                            val emptyText = if (matchingDefaults.isNotEmpty()) {
+                                                val names = matchingDefaults.joinToString(", ") { it.name }
+                                                "Already in your default journals list below ($names)"
+                                            } else {
+                                                "No additional journals matching \"${extraJournalSearchQuery.trim()}\""
+                                            }
                                             Text(
-                                                text = "No additional journals matching \"${extraJournalSearchQuery.trim()}\"",
+                                                text = emptyText,
                                                 color = ContagiousColors.TextMuted,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)

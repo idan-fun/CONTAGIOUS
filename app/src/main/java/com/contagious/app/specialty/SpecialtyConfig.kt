@@ -61,12 +61,23 @@ interface SpecialtyConfig {
     val fallbackCategoryId: String
 
     /**
-     * Europe PMC Boolean clause applied when querying general-medicine journals
-     * (where [ScientificJournal.isGeneralMedicine] is true) and no subset of categories
-     * is selected. Return null if general-medicine journals should not be topic-filtered
-     * (for example, in an Internal Medicine app).
+     * Europe PMC Boolean clause applied when querying general-medicine or multidisciplinary
+     * journals (where [ScientificJournal.isGeneralMedicine] is true), including when intersected
+     * with a selected subset of categories. Return null if general-medicine journals should not
+     * be topic-filtered (for example, in an Internal Medicine app).
      */
     val generalMedicineScopeQuery: String?
+
+    /**
+     * Client-side relevance guard applied to articles parsed from [ScientificJournal.isGeneralMedicine]
+     * journals to drop non-specialty false positives (such as lab viral vectors or cloning antibiotic
+     * selection markers). Defaults to true for specialties without custom exclusions.
+     */
+    fun isScopedJournalArticleRelevant(
+        title: String,
+        abstractText: String,
+        keywords: List<String> = emptyList()
+    ): Boolean = true
 
     /**
      * Map of [ScientificJournal.id] to official journal RSS/Atom feed URLs used during

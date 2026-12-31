@@ -115,8 +115,7 @@ class EuropePmcClient(
         }
 
         if (generalJournals.isNotEmpty()) {
-            val topicClause = categoryClause
-                ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
+            val topicClause = buildGeneralMedicineTopicClause(categoryClause)
             generalJournals.chunked(6).forEach { batch ->
                 val issnClause = buildIssnClause(batch)
                 val q = buildString {
@@ -222,8 +221,7 @@ class EuropePmcClient(
                 }
             }
             if (generalJournals.isNotEmpty()) {
-                val topicClause = categoryClause
-                    ?: com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery?.takeIf { it.isNotBlank() }
+                val topicClause = buildGeneralMedicineTopicClause(categoryClause)
                 generalJournals.chunked(6).forEach { batch ->
                     val issnClause = buildIssnClause(batch)
                     val q = buildString {
@@ -576,6 +574,17 @@ class EuropePmcClient(
         } + ")"
     }
 
+    private fun buildGeneralMedicineTopicClause(categoryClause: String?): String? {
+        val scopeQuery = com.contagious.app.specialty.ActiveSpecialty.current.generalMedicineScopeQuery
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        return when {
+            scopeQuery != null && categoryClause != null -> "($scopeQuery AND $categoryClause)"
+            scopeQuery != null -> scopeQuery
+            else -> categoryClause
+        }
+    }
+
     private data class EpmcSearchPage(
         val articles: List<Article>,
         val nextCursorMark: String?,
@@ -675,6 +684,15 @@ class EuropePmcClient(
         val fullTextUrl = resolveFullTextUrl(item) ?: return null
         val pubDate = normalizeDate(item.firstPublicationDate, item.pubYear)
         val keywords = extractKeywords(item)
+        if (matchedJournal.isGeneralMedicine &&
+            !com.contagious.app.specialty.ActiveSpecialty.current.isScopedJournalArticleRelevant(
+                title = cleanTitle,
+                abstractText = rawAbstract,
+                keywords = keywords
+            )
+        ) {
+            return null
+        }
         val categoryContext = rawAbstract.ifBlank { keywords.joinToString(" ") }
         val categories = ContagiousCatalog.classifyCategories(cleanTitle, categoryContext)
         val stableId = item.doi?.lowercase()?.trim()?.takeIf { it.isNotEmpty() }

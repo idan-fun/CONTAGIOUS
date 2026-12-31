@@ -42,9 +42,63 @@ object InfectiousDiseasesConfig : SpecialtyConfig {
     override val fallbackCategoryId: String = "epidemiology"
 
     override val generalMedicineScopeQuery: String =
-        "(infection OR infectious OR virus OR viral OR bacteria OR bacterial OR pathogen OR " +
-            "vaccine OR antimicrobial OR antibiotic OR sepsis OR outbreak OR pandemic OR " +
-            "tuberculosis OR malaria OR HIV OR influenza OR dengue OR fungal OR mpox)"
+        "TITLE_ABS:(infection OR infectious OR virus OR viral OR bacteria OR bacterial OR pathogen OR " +
+            "vaccine OR vaccination OR antimicrobial OR antibiotic OR sepsis OR bacteremia OR outbreak OR pandemic OR " +
+            "tuberculosis OR malaria OR HIV OR influenza OR dengue OR fungal OR mpox OR pneumonia OR meningitis OR hepatitis OR measles OR RSV)"
+
+    private val LAB_REAGENT_FALSE_POSITIVES_REGEX = Regex(
+        "\\b(?:" +
+            "adeno-associated\\s+vir(?:us|al)|" +
+            "aav(?:-mediated|\\s+vector|\\s+delivery|\\s+gene)|" +
+            "lentivir(?:al|us)\\s+(?:vector|vectors|transduction|delivery|mediated|shrna|crispr|library|particle|particles)|" +
+            "retrovir(?:al|us)\\s+(?:vector|vectors|transduction|delivery)|" +
+            "viral\\s+(?:vector|vectors|delivery|transduction|mediated)|" +
+            "baculovirus|" +
+            "antibiotic\\s+(?:selection|resistance\\s+(?:marker|cassette|gene))|" +
+            "puromycin|hygromycin|blasticidin|kanamycin|geneticin|g418" +
+            ")\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val ID_RELEVANCE_SIGNAL_REGEX = Regex(
+        "\\b(?:" +
+            "infectio\\w*|virus\\w*|viral|bacteri\\w*|pathogen\\w*|vaccin\\w*|immuni[sz]ation\\w*|" +
+            "antimicrobial\\w*|antibiotic\\w*|antiviral\\w*|antifungal\\w*|sepsis|septic\\w*|bacteremi\\w*|" +
+            "outbreak\\w*|pandemic\\w*|epidemic\\w*|tuberculos\\w*|mycobacter\\w*|malaria\\w*|plasmodium|" +
+            "hiv|aids|influenza|dengue|fungal|fungus|mycos\\w*|mpox|monkeypox|pneumoni\\w*|meningit\\w*|" +
+            "endocardit\\w*|hepatit\\w*|measles|rsv|respiratory\\s+syncytial|sars-cov\\S*|covid\\S*|" +
+            "ebola|marburg|chikungunya|zika|arbovir\\w*|norovir\\w*|enterovir\\w*|herpes\\w*|cytomegalovirus|cmv|" +
+            "syphilis|treponema|gonorrh\\w*|chlamydia|hpv|papillomavirus|sti|stis|sexually\\s+transmitted|" +
+            "staphylococc\\w*|streptococc\\w*|klebsiella|pseudomonas|clostridioides|c\\.\\s*difficile|" +
+            "salmonella|shigella|acinetobacter|enterococc\\w*|legionella|bordetella|pertussis|" +
+            "mrsa|esbl|carbapenem\\w*|beta-lactamase|vancomycin-resistant|stewardship|colistin|" +
+            "candid\\w*|aspergill\\w*|cryptococc\\w*|mucormycos\\w*|histoplasm\\w*|coccidioid\\w*|" +
+            "leishmani\\w*|chagas|trypanosom\\w*|schistosom\\w*|helminth\\w*|toxoplasm\\w*|cryptosporid\\w*|giardia|filarias\\w*|" +
+            "rabies|cholera|typhoid|borrelia|lyme|rickettsia|orientia|zoonot\\w*|spillover|vector-borne|" +
+            "nosocomial|hospital-acquired|phage\\s+therap\\w*|parasit\\w*" +
+            ")\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    override fun isScopedJournalArticleRelevant(
+        title: String,
+        abstractText: String,
+        keywords: List<String>
+    ): Boolean {
+        val combined = buildString {
+            append(title)
+            if (abstractText.isNotBlank()) {
+                append(' ')
+                append(abstractText)
+            }
+            if (keywords.isNotEmpty()) {
+                append(' ')
+                append(keywords.joinToString(" "))
+            }
+        }
+        val scrubbed = LAB_REAGENT_FALSE_POSITIVES_REGEX.replace(combined, " ")
+        return ID_RELEVANCE_SIGNAL_REGEX.containsMatchIn(scrubbed)
+    }
 
     override val categories: List<DiseaseCategory> = listOf(
         DiseaseCategory(
@@ -835,7 +889,7 @@ object InfectiousDiseasesConfig : SpecialtyConfig {
             issn = "2049-2618",
             eIssn = "2049-2618",
             impactFactor = 13.8,
-            isGeneralMedicine = false,
+            isGeneralMedicine = true,
             isOpenAccess = true,
             primaryColorHex = 0xFF065F46,
             accentColorHex = 0xFF34D399,
