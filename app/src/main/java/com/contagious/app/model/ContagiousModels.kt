@@ -41,7 +41,8 @@ data class ScientificJournal(
     val isOpenAccess: Boolean,
     val primaryColorHex: Long,
     val accentColorHex: Long,
-    val textColorHex: Long = 0xFFFFFFFF
+    val textColorHex: Long = 0xFFFFFFFF,
+    val isDefaultPreset: Boolean = true
 )
 
 @Serializable
@@ -138,7 +139,9 @@ object ContagiousCatalog {
 
     private class CatalogIndex(val specialty: com.contagious.app.specialty.SpecialtyConfig) {
         val defaultCategoryIds: Set<String> = specialty.categories.map { it.id }.toSet()
-        val defaultJournalIds: Set<String> = specialty.journals.map { it.id }.toSet()
+        val defaultJournals: List<ScientificJournal> = specialty.journals.filter { it.isDefaultPreset }
+        val optionalJournals: List<ScientificJournal> = specialty.journals.filter { !it.isDefaultPreset }
+        val defaultJournalIds: Set<String> = defaultJournals.map { it.id }.toSet()
         val journalByIdMap: Map<String, ScientificJournal> = specialty.journals.associateBy { it.id }
         val categoryByIdMap: Map<String, DiseaseCategory> = specialty.categories.associateBy { it.id }
         val journalByIssnMap: Map<String, ScientificJournal> = buildMap {
@@ -165,11 +168,41 @@ object ContagiousCatalog {
     val journals: List<ScientificJournal>
         get() = index().specialty.journals
 
+    val defaultJournals: List<ScientificJournal>
+        get() = index().defaultJournals
+
+    val optionalJournals: List<ScientificJournal>
+        get() = index().optionalJournals
+
     val defaultCategoryIds: Set<String>
         get() = index().defaultCategoryIds
 
     val defaultJournalIds: Set<String>
         get() = index().defaultJournalIds
+
+    fun searchOptionalJournals(query: String, limit: Int = 8): List<ScientificJournal> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        return index().optionalJournals
+            .mapNotNull { j ->
+                val name = j.name.lowercase()
+                val shortCode = j.shortCode.lowercase()
+                val subtitle = j.mastheadSubtitle.lowercase()
+                val publisher = j.publisher.lowercase()
+                val score = when {
+                    shortCode == q || name == q -> 0
+                    name.startsWith(q) || shortCode.startsWith(q) -> 1
+                    name.split(" ", "-", "&").any { it.startsWith(q) } -> 2
+                    name.contains(q) || shortCode.contains(q) || subtitle.contains(q) -> 3
+                    publisher.contains(q) -> 4
+                    else -> null
+                }
+                score?.let { it to j }
+            }
+            .sortedWith(compareBy<Pair<Int, ScientificJournal>> { it.first }.thenByDescending { it.second.impactFactor })
+            .take(limit)
+            .map { it.second }
+    }
 
     fun journalById(id: String): ScientificJournal? = index().journalByIdMap[id]
 

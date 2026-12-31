@@ -220,7 +220,7 @@ class ContagiousFeedTest {
     fun `matches OFID and JAC by ISSN`() {
         assertEquals("ofid", ContagiousCatalog.matchJournal("2328-8957", null, null)?.id)
         assertEquals("jac", ContagiousCatalog.matchJournal(null, "1460-2091", null)?.id)
-        assertTrue(ContagiousCatalog.journals.all { it.impactFactor >= 3.0 })
+        assertTrue(ContagiousCatalog.defaultJournals.all { it.impactFactor >= 3.0 })
     }
 
     @Test
@@ -1980,7 +1980,46 @@ class ContagiousFeedTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `optional medical and life science journals are excluded from default preset and searchable by type-ahead`() {
+        val defaultIds = ContagiousCatalog.defaultJournalIds
+        val optionalJournals = ContagiousCatalog.optionalJournals
+        assertTrue(optionalJournals.size >= 30)
+        assertTrue(optionalJournals.none { it.id in defaultIds })
+        assertTrue("bmj" !in defaultIds)
+        assertTrue("nature" !in defaultIds)
+        assertTrue("cell" !in defaultIds)
+        assertTrue("lancet_id" in defaultIds)
+
+        // All journal IDs across default + optional are unique
+        val allIds = ContagiousCatalog.journals.map { it.id }
+        assertEquals(allIds.size, allIds.toSet().size)
+
+        // Blank query returns empty
+        assertTrue(ContagiousCatalog.searchOptionalJournals("   ").isEmpty())
+
+        // Exact shortCode / prefix match ranks first
+        val bmjMatches = ContagiousCatalog.searchOptionalJournals("bmj")
+        assertTrue(bmjMatches.isNotEmpty())
+        assertEquals("bmj", bmjMatches.first().id)
+
+        val natureMatches = ContagiousCatalog.searchOptionalJournals("nat")
+        assertTrue(natureMatches.any { it.id == "nature" })
+        assertEquals("nature", natureMatches.first().id)
+
+        val pedsMatches = ContagiousCatalog.searchOptionalJournals("pediat")
+        assertTrue(pedsMatches.any { it.id == "pediatrics" })
+        assertTrue(pedsMatches.any { it.id == "jama_pediatrics" })
+        assertTrue(pedsMatches.any { it.id == "pidj" })
+
+        // Publisher match also works
+        val aaasMatches = ContagiousCatalog.searchOptionalJournals("AAAS")
+        assertTrue(aaasMatches.any { it.id == "science" })
+        assertTrue(aaasMatches.any { it.id == "sci_adv" })
+    }
 }
+
 
 
 
