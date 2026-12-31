@@ -2166,7 +2166,16 @@ class ContagiousFeedTest {
         )
         assertEquals(setOf(sampleArticles.first().id, "opt_nature_1"), processedWithNature.map { it.id }.toSet())
     }
+
+    @Test
+    fun `every catalog journal has a dedicated publisher emblem in JournalLogoBadge`() {
+        val missing = ContagiousCatalog.journals
+            .map { it.id }
+            .filterNot { it in com.contagious.app.ui.components.DEDICATED_EMBLEM_JOURNAL_IDS }
+        assertTrue("Journals missing dedicated logo emblem: $missing", missing.isEmpty())
+    }
 }
+
 
 
 
