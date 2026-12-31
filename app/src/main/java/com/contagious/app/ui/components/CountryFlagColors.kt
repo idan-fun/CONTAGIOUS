@@ -61,6 +61,12 @@ object CountryFlagColors {
         "RW" to FlagPalette(listOf(Color(0xFF00A1DE), Color(0xFFFAD201), Color(0xFF20603D))),
         "BF" to FlagPalette(listOf(Color(0xFFEF2B2D), Color(0xFF009E49))),
         "SN" to FlagPalette(listOf(Color(0xFF00853F), Color(0xFFFDEF42), Color(0xFFE31B23)), verticalStripes = true),
+        "MW" to FlagPalette(listOf(Color(0xFF1A1A1A), Color(0xFFCE1126), Color(0xFF339E35))),
+        "MZ" to FlagPalette(listOf(Color(0xFF007168), Color(0xFFFCE100), Color(0xFF1A1A1A))),
+        "GM" to FlagPalette(listOf(Color(0xFFCE1126), Color(0xFF0C1C8C), Color(0xFF3A7728))),
+        "ZM" to FlagPalette(listOf(Color(0xFF198A00), Color(0xFFDE2010), Color(0xFFEF7D00))),
+        "ZW" to FlagPalette(listOf(Color(0xFF319208), Color(0xFFFFD200), Color(0xFFDE2010))),
+        
         // Americas
         "US" to FlagPalette(listOf(Color(0xFF3C3B6E), Color(0xFFFFFFFF), Color(0xFFB22234))),
         "CA" to FlagPalette(listOf(Color(0xFFFF0000), Color(0xFFFFFFFF), Color(0xFFFF0000)), verticalStripes = true),
@@ -120,7 +126,8 @@ object CountryFlagColors {
         "PK" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFF01411C), Color(0xFF01411C)), verticalStripes = true),
         "BD" to FlagPalette(listOf(Color(0xFF006A4E), Color(0xFFF42A41), Color(0xFF006A4E))),
         "KH" to FlagPalette(listOf(Color(0xFF032EA1), Color(0xFFE00025), Color(0xFF032EA1))),
-        "NP" to FlagPalette(listOf(Color(0xFFDC143C), Color(0xFF003893), Color(0xFFDC143C)))
+        "NP" to FlagPalette(listOf(Color(0xFFDC143C), Color(0xFF003893), Color(0xFFDC143C))),
+        "LK" to FlagPalette(listOf(Color(0xFFFFBE29), Color(0xFF8D153A), Color(0xFF00534E)))
     )
 
     // Pass 1: Explicit country & territory names (with negative lookbehinds for well-known false positives)
@@ -204,7 +211,13 @@ object CountryFlagColors {
         Regex("\\b(palestine|palestinian|gaza|west bank)\\b") to "PS",
         Regex("\\bsenegal\\b") to "SN",
         Regex("\\bcambodia\\b") to "KH",
-        Regex("\\bnepal\\b") to "NP"
+        Regex("\\bnepal\\b") to "NP",
+        Regex("\\bmalawi\\b") to "MW",
+        Regex("\\b(mozambique|moçambique)\\b") to "MZ",
+        Regex("\\b(the gambia|gambia)\\b") to "GM",
+        Regex("\\bzambia\\b") to "ZM",
+        Regex("\\bzimbabwe\\b") to "ZW",
+        Regex("\\bsri lanka\\b") to "LK"
     )
 
     // Refines an explicit UK match (GB) to a constituent nation when a Scottish/Welsh/NI city appears
@@ -300,7 +313,13 @@ object CountryFlagColors {
         Regex("\\b(ramallah|nablus|bethlehem|hebron|birzeit)\\b") to "PS",
         Regex("\\b(dakar|gorée|goree|saint-louis|thies|thiès)\\b") to "SN",
         Regex("\\b(phnom penh|siem reap|battambang)\\b") to "KH",
-        Regex("\\b(kathmandu|pokhara|bhaktapur|lalitpur|patan)\\b") to "NP"
+        Regex("\\b(kathmandu|pokhara|bhaktapur|lalitpur|patan)\\b") to "NP",
+        Regex("\\b(blantyre|lilongwe|zomba)\\b") to "MW",
+        Regex("\\b(maputo|manhiça|manhica|beira|vilankulo)\\b") to "MZ",
+        Regex("\\b(banjul|fajara|bakau|serrekunda)\\b") to "GM",
+        Regex("\\b(lusaka|ndola|livingstone)\\b") to "ZM",
+        Regex("\\b(harare|bulawayo)\\b") to "ZW",
+        Regex("\\b(colombo|kandy|galle|peradeniya)\\b") to "LK"
     )
 
     private val tldMap: Map<String, String> = mapOf(
@@ -310,7 +329,7 @@ object CountryFlagColors {
         ".ie" to "IE", ".pt" to "PT", ".gr" to "GR", ".ca" to "CA", ".au" to "AU",
         ".nz" to "NZ", ".cn" to "CN", ".jp" to "JP", ".kr" to "KR", ".sg" to "SG",
         ".in" to "IN", ".br" to "BR", ".mx" to "MX", ".ar" to "AR", ".za" to "ZA",
-        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR", ".ps" to "PS", ".sn" to "SN", ".kh" to "KH", ".np" to "NP"
+        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR", ".ps" to "PS", ".sn" to "SN", ".kh" to "KH", ".np" to "NP", ".mw" to "MW", ".mz" to "MZ", ".gm" to "GM", ".zm" to "ZM", ".zw" to "ZW", ".lk" to "LK"
     )
 
     fun paletteFor(countryCode: String?): FlagPalette? {
