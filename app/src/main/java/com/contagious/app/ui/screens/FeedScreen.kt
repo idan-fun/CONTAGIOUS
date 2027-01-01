@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -65,7 +66,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -137,7 +137,6 @@ fun FeedScreen(
     onAppResumed: (Boolean) -> Unit = {},
     onPeriodicCheckTick: (Boolean) -> Unit = {},
     onClearNewArticleIndicators: () -> Unit = {},
-    onPrefetchCountries: (Int) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
@@ -155,15 +154,9 @@ fun FeedScreen(
     }
 
     val headerItemCount = 1 // "feed_controls" item at top of LazyColumn
-    val isAtTop by remember(listState) {
-        derivedStateOf {
-            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    val isScrolledFromTop = !isAtTop
-    val showBackToTopFab by remember(listState) {
-        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
-    }
+
+    fun isCurrentlyAtTop(): Boolean =
+        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
 
     fun scrollToTop() {
         coroutineScope.launch {
@@ -174,7 +167,6 @@ fun FeedScreen(
         }
     }
 
-    val currentIsAtTop by rememberUpdatedState(isAtTop)
     val currentOnAppResumed by rememberUpdatedState(onAppResumed)
     val currentOnPeriodicCheckTick by rememberUpdatedState(onPeriodicCheckTick)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -182,7 +174,7 @@ fun FeedScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                currentOnAppResumed(currentIsAtTop)
+                currentOnAppResumed(isCurrentlyAtTop())
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -194,7 +186,7 @@ fun FeedScreen(
     LaunchedEffect(Unit) {
         while (true) {
             delay(60L * 60L * 1000L)
-            currentOnPeriodicCheckTick(currentIsAtTop)
+            currentOnPeriodicCheckTick(isCurrentlyAtTop())
         }
     }
 
@@ -204,39 +196,18 @@ fun FeedScreen(
         }
     }
 
-    LaunchedEffect(isAtTop, uiState.newArticleIds) {
-        if (isAtTop && uiState.newArticleIds.isNotEmpty()) {
-            onClearNewArticleIndicators()
+    val latestNewArticleIds by rememberUpdatedState(uiState.newArticleIds)
+    val latestOnClearNew by rememberUpdatedState(onClearNewArticleIndicators)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex == 0 &&
+                listState.firstVisibleItemScrollOffset == 0 &&
+                latestNewArticleIds.isNotEmpty()
         }
-    }
-
-    val newAboveCount by remember(
-        uiState.visibleArticles,
-        uiState.newArticleIds,
-        uiState.previouslyShownDividerIndex,
-        config.sortOption,
-        uiState.searchQuery,
-        listState
-    ) {
-        derivedStateOf {
-            if (config.sortOption != SortOption.PUBLISH_DATE_DESC ||
-                uiState.searchQuery.isNotBlank() ||
-                uiState.newArticleIds.isEmpty()
-            ) {
-                0
-            } else {
-                val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
-                val dividerIdx = uiState.previouslyShownDividerIndex
-                val topArticleIndex = when {
-                    dividerIdx == null -> rawArticleIndex
-                    rawArticleIndex < dividerIdx -> rawArticleIndex
-                    else -> (rawArticleIndex - 1).coerceAtLeast(0)
-                }.coerceAtMost(uiState.visibleArticles.size)
-                uiState.visibleArticles
-                    .take(topArticleIndex)
-                    .count { it.id in uiState.newArticleIds }
+            .distinctUntilChanged()
+            .collect { shouldClear ->
+                if (shouldClear) latestOnClearNew()
             }
-        }
     }
 
     var previousSort by remember { mutableStateOf(config.sortOption) }
@@ -249,77 +220,18 @@ fun FeedScreen(
         }
     }
 
-    val context = LocalContext.current
-    val viewedArticleCountry by remember(uiState.visibleArticles, uiState.previouslyShownDividerIndex, listState) {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val mostVisibleIndex = resolveMostVisibleArticleIndex(
-                visibleItemMetrics = layoutInfo.visibleItemsInfo.map { item ->
-                    Triple(item.index, item.offset, item.size)
-                },
-                viewportStart = layoutInfo.viewportStartOffset,
-                viewportEnd = layoutInfo.viewportEndOffset,
-                headerItemCount = headerItemCount,
-                dividerIndex = uiState.previouslyShownDividerIndex,
-                articleCount = uiState.visibleArticles.size
-            )
-            mostVisibleIndex?.let { uiState.visibleArticles.getOrNull(it)?.firstAuthorCountryCode }
-        }
-    }
-    var hasUserScrolled by remember { mutableStateOf(false) }
-    var lastScrollInteractionId by remember { mutableIntStateOf(0) }
-    var activeBannerCountry by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            hasUserScrolled = true
-            lastScrollInteractionId++
-            keyboardController?.hide()
-            focusManager.clearFocus()
-        }
-    }
-    LaunchedEffect(viewedArticleCountry, hasUserScrolled, lastScrollInteractionId) {
-        if (!hasUserScrolled) {
-            activeBannerCountry = null
-            return@LaunchedEffect
-        }
-        delay(180L)
-        activeBannerCountry = viewedArticleCountry
-    }
-    val latestVisibleArticles by rememberUpdatedState(uiState.visibleArticles)
-    val latestDividerIndex by rememberUpdatedState(uiState.previouslyShownDividerIndex)
-    val latestOnPrefetchCountries by rememberUpdatedState(onPrefetchCountries)
+    val latestSearchVisible by rememberUpdatedState(searchVisible)
     LaunchedEffect(listState) {
-        snapshotFlow {
-            val articles = latestVisibleArticles
-            if (articles.isEmpty()) return@snapshotFlow null
-            val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
-            val dividerIdx = latestDividerIndex
-            val anchorIndex = when {
-                dividerIdx == null -> rawArticleIndex
-                rawArticleIndex < dividerIdx -> rawArticleIndex
-                else -> (rawArticleIndex - 1).coerceAtLeast(0)
-            }.coerceAtMost(articles.lastIndex)
-            Triple(listState.isScrollInProgress, anchorIndex, articles[anchorIndex].id)
-        }
+        snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
-            .collectLatest { state ->
-                if (state == null || state.first) return@collectLatest
-                delay(350L)
-                latestOnPrefetchCountries(state.second)
+            .collect { scrolling ->
+                if (scrolling && latestSearchVisible) {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }
             }
-    }
-
-    LaunchedEffect(listState.isScrollInProgress, lastScrollInteractionId, activeBannerCountry) {
-        if (!listState.isScrollInProgress && activeBannerCountry != null) {
-            delay(60_000L)
-            activeBannerCountry = null
-        }
-    }
-    var countryBannerBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(activeBannerCountry) {
-        countryBannerBitmap = CountryBannerLoader.loadBannerForCountry(context, activeBannerCountry)
     }
 
     val activeJournalCount = if (config.selectedJournalIds.isEmpty()) {
@@ -342,61 +254,15 @@ fun FeedScreen(
             .fillMaxSize()
             .background(ContagiousColors.Canvas)
     ) {
-        // Persistent Framed Top Banner (aligned with article cards so dynamic country art integrates cleanly)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(ContagiousColors.Canvas)
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
-        ) {
-            Surface(
-                color = ContagiousColors.Surface,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
-                shadowElevation = if (isScrolledFromTop) 6.dp else 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(enabled = isScrolledFromTop) { scrollToTop() }
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Crossfade(
-                        targetState = countryBannerBitmap,
-                        animationSpec = tween(durationMillis = 350),
-                        label = "TopBannerCrossfade"
-                    ) { remoteBitmap ->
-                        val specialty = com.contagious.app.specialty.ActiveSpecialty.current
-                        if (remoteBitmap != null) {
-                            Image(
-                                bitmap = remoteBitmap,
-                                contentDescription = specialty.bannerContentDescription,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(id = specialty.defaultBannerResId),
-                                contentDescription = specialty.bannerContentDescription,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-
-                    if (uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(2.5.dp),
-                            color = ContagiousColors.Emerald,
-                            trackColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            }
-        }
+        // Persistent Framed Top Banner isolated from FeedScreen/LazyColumn recomposition
+        FeedTopBanner(
+            listState = listState,
+            visibleArticles = uiState.visibleArticles,
+            dividerIndex = uiState.previouslyShownDividerIndex,
+            headerItemCount = headerItemCount,
+            isBusy = uiState.isLoading || uiState.isLoadingMore || uiState.isSearchingRemote,
+            onScrollToTop = ::scrollToTop
+        )
 
         val pullToRefreshState = rememberPullToRefreshState()
         val isPullRefreshing = uiState.isLoading && uiState.visibleArticles.isNotEmpty()
@@ -437,15 +303,19 @@ fun FeedScreen(
 
                 else -> {
                     val dividerIndex = uiState.previouslyShownDividerIndex
-                    val newArticles = if (dividerIndex != null) {
-                        uiState.visibleArticles.take(dividerIndex)
-                    } else {
-                        uiState.visibleArticles
+                    val newArticles = remember(uiState.visibleArticles, dividerIndex) {
+                        if (dividerIndex != null) {
+                            uiState.visibleArticles.take(dividerIndex)
+                        } else {
+                            uiState.visibleArticles
+                        }
                     }
-                    val previouslyShownArticles = if (dividerIndex != null) {
-                        uiState.visibleArticles.drop(dividerIndex)
-                    } else {
-                        emptyList()
+                    val previouslyShownArticles = remember(uiState.visibleArticles, dividerIndex) {
+                        if (dividerIndex != null) {
+                            uiState.visibleArticles.drop(dividerIndex)
+                        } else {
+                            emptyList()
+                        }
                     }
 
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -972,76 +842,250 @@ fun FeedScreen(
                             }
                         }
 
-                        // Soft top fade scrim while scrolling so cards dissolve cleanly beneath the framed banner
-                        val topScrimAlpha by animateFloatAsState(
-                            targetValue = if (isScrolledFromTop) 1f else 0f,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "TopListFadeScrim"
-                        )
-                        if (topScrimAlpha > 0.01f) {
-                            val canvasColor = ContagiousColors.Canvas
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .height(26.dp)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colorStops = arrayOf(
-                                                0.0f to canvasColor.copy(alpha = topScrimAlpha),
-                                                0.55f to canvasColor.copy(alpha = 0.72f * topScrimAlpha),
-                                                1.0f to Color.Transparent
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-
-                        if (newAboveCount > 0) {
-                            val pillText = if (newAboveCount == 1) {
-                                "↑ 1 new article"
-                            } else {
-                                "↑ $newAboveCount new articles"
-                            }
-                            Surface(
-                                color = ContagiousColors.Emerald,
-                                shape = CircleShape,
-                                shadowElevation = 6.dp,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 10.dp)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) {
-                                        scrollToTop()
-                                        onClearNewArticleIndicators()
-                                    }
-                            ) {
-                                Text(
-                                    text = pillText,
-                                    color = ContagiousColors.OnEmerald,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-
-                        FloatingBackToTopButton(
-                            visible = showBackToTopFab,
-                            hasNewArticlesAbove = newAboveCount > 0,
-                            onClick = {
-                                scrollToTop()
-                                onClearNewArticleIndicators()
-                            },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 16.dp, bottom = 16.dp)
+                        FeedScrollOverlays(
+                            listState = listState,
+                            visibleArticles = uiState.visibleArticles,
+                            newArticleIds = uiState.newArticleIds,
+                            dividerIndex = uiState.previouslyShownDividerIndex,
+                            sortOption = config.sortOption,
+                            searchQuery = uiState.searchQuery,
+                            headerItemCount = headerItemCount,
+                            onScrollToTop = ::scrollToTop,
+                            onClearNewArticleIndicators = onClearNewArticleIndicators
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun FeedTopBanner(
+    listState: LazyListState,
+    visibleArticles: List<Article>,
+    dividerIndex: Int?,
+    headerItemCount: Int,
+    isBusy: Boolean,
+    onScrollToTop: () -> Unit
+) {
+    val context = LocalContext.current
+    val isScrolledFromTop by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val latestArticles by rememberUpdatedState(visibleArticles)
+    val latestDividerIndex by rememberUpdatedState(dividerIndex)
+    var activeBannerCountry by remember { mutableStateOf<String?>(null) }
+    var countryBannerBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(listState) {
+        var hasUserScrolled = false
+        snapshotFlow { listState.isScrollInProgress }
+            .distinctUntilChanged()
+            .collectLatest { scrolling ->
+                if (scrolling) {
+                    hasUserScrolled = true
+                    return@collectLatest
+                }
+                if (!hasUserScrolled) return@collectLatest
+                delay(220L)
+                val articles = latestArticles
+                val layoutInfo = listState.layoutInfo
+                val mostVisibleIndex = resolveMostVisibleArticleIndex(
+                    visibleItemMetrics = layoutInfo.visibleItemsInfo.map { item ->
+                        Triple(item.index, item.offset, item.size)
+                    },
+                    viewportStart = layoutInfo.viewportStartOffset,
+                    viewportEnd = layoutInfo.viewportEndOffset,
+                    headerItemCount = headerItemCount,
+                    dividerIndex = latestDividerIndex,
+                    articleCount = articles.size
+                )
+                val nextCountry = mostVisibleIndex?.let { articles.getOrNull(it)?.firstAuthorCountryCode }
+                activeBannerCountry = nextCountry
+                if (nextCountry != null) {
+                    delay(60_000L)
+                    activeBannerCountry = null
+                }
+            }
+    }
+
+    LaunchedEffect(activeBannerCountry) {
+        countryBannerBitmap = CountryBannerLoader.loadBannerForCountry(context, activeBannerCountry)
+    }
+
+    // Persistent Framed Top Banner (aligned with article cards so dynamic country art integrates cleanly)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(ContagiousColors.Canvas)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
+    ) {
+        Surface(
+            color = ContagiousColors.Surface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, ContagiousColors.SurfaceBorder),
+            shadowElevation = if (isScrolledFromTop) 6.dp else 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(88.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(enabled = isScrolledFromTop, onClick = onScrollToTop)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Crossfade(
+                    targetState = countryBannerBitmap,
+                    animationSpec = tween(durationMillis = 350),
+                    label = "TopBannerCrossfade"
+                ) { remoteBitmap ->
+                    val specialty = com.contagious.app.specialty.ActiveSpecialty.current
+                    if (remoteBitmap != null) {
+                        Image(
+                            bitmap = remoteBitmap,
+                            contentDescription = specialty.bannerContentDescription,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = specialty.defaultBannerResId),
+                            contentDescription = specialty.bannerContentDescription,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                if (isBusy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(2.5.dp),
+                        color = ContagiousColors.Emerald,
+                        trackColor = ContagiousColors.SurfaceElevated.copy(alpha = 0.7f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.FeedScrollOverlays(
+    listState: LazyListState,
+    visibleArticles: List<Article>,
+    newArticleIds: Set<String>,
+    dividerIndex: Int?,
+    sortOption: SortOption,
+    searchQuery: String,
+    headerItemCount: Int,
+    onScrollToTop: () -> Unit,
+    onClearNewArticleIndicators: () -> Unit
+) {
+    val isScrolledFromTop by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val showBackToTopFab by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex >= 2 }
+    }
+    val newAboveCount by remember(
+        visibleArticles,
+        newArticleIds,
+        dividerIndex,
+        sortOption,
+        searchQuery,
+        listState
+    ) {
+        derivedStateOf {
+            if (sortOption != SortOption.PUBLISH_DATE_DESC ||
+                searchQuery.isNotBlank() ||
+                newArticleIds.isEmpty()
+            ) {
+                0
+            } else {
+                val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
+                val topArticleIndex = when {
+                    dividerIndex == null -> rawArticleIndex
+                    rawArticleIndex < dividerIndex -> rawArticleIndex
+                    else -> (rawArticleIndex - 1).coerceAtLeast(0)
+                }.coerceAtMost(visibleArticles.size)
+                visibleArticles
+                    .take(topArticleIndex)
+                    .count { it.id in newArticleIds }
+            }
+        }
+    }
+
+    // Soft top fade scrim while scrolling so cards dissolve cleanly beneath the framed banner
+    val topScrimAlpha by animateFloatAsState(
+        targetValue = if (isScrolledFromTop) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "TopListFadeScrim"
+    )
+    if (topScrimAlpha > 0.01f) {
+        val canvasColor = ContagiousColors.Canvas
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(26.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to canvasColor.copy(alpha = topScrimAlpha),
+                            0.55f to canvasColor.copy(alpha = 0.72f * topScrimAlpha),
+                            1.0f to Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+
+    if (newAboveCount > 0) {
+        val pillText = if (newAboveCount == 1) {
+            "↑ 1 new article"
+        } else {
+            "↑ $newAboveCount new articles"
+        }
+        Surface(
+            color = ContagiousColors.Emerald,
+            shape = CircleShape,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 10.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) {
+                    onScrollToTop()
+                    onClearNewArticleIndicators()
+                }
+        ) {
+            Text(
+                text = pillText,
+                color = ContagiousColors.OnEmerald,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+    }
+
+    FloatingBackToTopButton(
+        visible = showBackToTopFab,
+        hasNewArticlesAbove = newAboveCount > 0,
+        onClick = {
+            onScrollToTop()
+            onClearNewArticleIndicators()
+        },
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 16.dp, bottom = 16.dp)
+    )
 }
 
 @Composable
