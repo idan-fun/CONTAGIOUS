@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,7 +73,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -1378,73 +1378,44 @@ fun ConfigScreen(
                     border = BorderStroke(1.dp, ContagiousColors.TeaGold.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Image(
-                            painter = painterResource(id = R.drawable.buy_me_a_tea_bg),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.CenterEnd,
-                            modifier = Modifier.matchParentSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        0.0f to ContagiousColors.TeaGoldSurface.copy(alpha = 0.90f),
-                                        0.58f to ContagiousColors.TeaGoldSurface.copy(alpha = 0.72f),
-                                        1.0f to ContagiousColors.TeaGoldSurface.copy(alpha = 0.42f)
-                                    )
-                                )
-                        )
-                        Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.LocalCafe,
-                                contentDescription = null,
-                                tint = ContagiousColors.TeaGold,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Enjoying the app? Buy me a tea",
-                                color = ContagiousColors.TeaGold,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                        val specialty = com.contagious.app.specialty.ActiveSpecialty.current
-                        Text(
-                            text = specialty.supportMessage,
-                            color = ContagiousColors.OnTeaGoldSurface,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-                        Button(
-                            onClick = onBuyMeATea,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ContagiousColors.TeaGold,
-                                contentColor = ContagiousColors.OnTeaGold
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalCafe,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = specialty.supportButtonLabel,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.5.sp
-                            )
-                        }
-                    }
+                    Box(
+    modifier = Modifier
+        .fillMaxWidth()
+        .aspectRatio(21f / 9f)
+) {
+    Image(
+        painter = painterResource(id = R.drawable.buy_me_a_tea_bg),
+        contentDescription = "Buy me a tea",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+    )
+    Button(
+        onClick = onBuyMeATea,
+        shape = RoundedCornerShape(999.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = ContagiousColors.TeaGold,
+            contentColor = ContagiousColors.OnTeaGold
+        ),
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .padding(12.dp)
+            .heightIn(min = 34.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.LocalCafe,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "Buy Me a Tea",
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 12.sp
+        )
+    }
+
                     }
                 }
             }
