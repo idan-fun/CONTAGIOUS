@@ -2335,6 +2335,118 @@ class ContagiousFeedTest {
             com.contagious.app.ui.screens.computeSingleLinePresetWidths(emptyList(), compactPhoneInnerWidth, gapPx)
         )
     }
+
+    @Test
+    fun `enrichFirstAuthors falls back to batched OpenAlex authors for missing paper-level affiliation`() = runTest {
+        val authorRequests = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/openalex/works") -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {
+                          "results": [
+                            {
+                              "doi": "https://doi.org/10.3201/eid3301.261202",
+                              "authorships": [
+                                {
+                                  "author": { "id": "https://openalex.org/A5002015202" },
+                                  "countries": [],
+                                  "institutions": []
+                                }
+                              ]
+                            },
+                            {
+                              "doi": "https://doi.org/10.3201/eid3301.269999",
+                              "authorships": [
+                                {
+                                  "author": { "id": "https://openalex.org/A5099999999" },
+                                  "countries": ["FR"],
+                                  "institutions": [
+                                    { "display_name": "Institut Pasteur", "country_code": "FR" }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                        """.trimIndent()
+                    )
+                    path.startsWith("/openalex/authors") -> {
+                        authorRequests.add(path)
+                        MockResponse().setResponseCode(200).setBody(
+                            """
+                            {
+                              "results": [
+                                {
+                                  "id": "https://openalex.org/A5002015202",
+                                  "last_known_institutions": [
+                                    {
+                                      "display_name": "Johns Hopkins University",
+                                      "country_code": "US"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                            """.trimIndent()
+                        )
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+
+        try {
+            val client = AuthorMetricsClient(
+                batchUrl = server.url("/paper/batch").toString(),
+                openAlexWorksUrl = server.url("/openalex/works").toString(),
+                pubMedEfetchUrl = server.url("/pubmed/efetch").toString(),
+                crossrefWorksUrl = server.url("/crossref/works").toString(),
+                epmcFullTextBaseUrl = server.url("/epmc").toString(),
+                journalRssFeeds = emptyMap(),
+                openAlexAuthorsBaseUrl = server.url("/openalex/authors").toString()
+            )
+            val input = listOf(
+                sampleArticles.first().copy(
+                    id = "eid_no_aff",
+                    title = "Pathogen Surveillance Outbreak in Uganda",
+                    doi = "10.3201/eid3301.261202",
+                    pmid = "43217721",
+                    pmcid = null,
+                    firstAuthorCountryCode = null,
+                    firstAuthorAffiliation = null
+                ),
+                sampleArticles.first().copy(
+                    id = "eid_has_aff",
+                    doi = "10.3201/eid3301.269999",
+                    pmid = "43217722",
+                    pmcid = null,
+                    firstAuthorCountryCode = null,
+                    firstAuthorAffiliation = null
+                )
+            )
+
+            val enriched = client.enrichFirstAuthors(input)
+            assertEquals("US", enriched[0].firstAuthorCountryCode)
+            assertEquals("Johns Hopkins University", enriched[0].firstAuthorAffiliation)
+            assertEquals("FR", enriched[1].firstAuthorCountryCode)
+            assertEquals("Institut Pasteur", enriched[1].firstAuthorAffiliation)
+
+            // Only one batched /authors call, and only for the author missing paper-level country
+            assertEquals(1, authorRequests.size)
+            val decodedQuery = java.net.URLDecoder.decode(authorRequests.single(), "UTF-8")
+            assertTrue(decodedQuery.contains("filter=ids.openalex:A5002015202"))
+            assertFalse(decodedQuery.contains("A5099999999"))
+            assertTrue(decodedQuery.contains("select=id,last_known_institutions,affiliations"))
+            assertTrue(decodedQuery.contains("per-page=50"))
+        } finally {
+            server.shutdown()
+        }
+    }
 }
 
 
