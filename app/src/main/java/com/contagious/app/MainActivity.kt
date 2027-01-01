@@ -434,6 +434,7 @@ private fun ContagiousApp(
                 onAppResumed = viewModel::onAppResumed,
                 onPeriodicCheckTick = viewModel::onPeriodicCheckTick,
                 onClearNewArticleIndicators = viewModel::clearNewArticleIndicators,
+                onPrefetchCountries = viewModel::prefetchCountriesAround,
                 listState = feedListState,
                 modifier = Modifier.padding(innerPadding)
             )

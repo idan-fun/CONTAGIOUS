@@ -134,6 +134,7 @@ fun FeedScreen(
     onAppResumed: (Boolean) -> Unit = {},
     onPeriodicCheckTick: (Boolean) -> Unit = {},
     onClearNewArticleIndicators: () -> Unit = {},
+    onPrefetchCountries: (Int) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
@@ -283,6 +284,28 @@ fun FeedScreen(
         delay(180L)
         activeBannerCountry = viewedArticleCountry
     }
+    val currentAnchorArticleIndex by remember(
+        uiState.visibleArticles.size,
+        uiState.previouslyShownDividerIndex,
+        listState
+    ) {
+        derivedStateOf {
+            val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
+            val dividerIdx = uiState.previouslyShownDividerIndex
+            when {
+                dividerIdx == null -> rawArticleIndex
+                rawArticleIndex < dividerIdx -> rawArticleIndex
+                else -> (rawArticleIndex - 1).coerceAtLeast(0)
+            }.coerceAtMost((uiState.visibleArticles.size - 1).coerceAtLeast(0))
+        }
+    }
+    val anchorArticleId = uiState.visibleArticles.getOrNull(currentAnchorArticleIndex)?.id
+    LaunchedEffect(currentAnchorArticleIndex, uiState.visibleArticles.size, anchorArticleId) {
+        if (uiState.visibleArticles.isEmpty()) return@LaunchedEffect
+        delay(180L)
+        onPrefetchCountries(currentAnchorArticleIndex)
+    }
+
     LaunchedEffect(listState.isScrollInProgress, lastScrollInteractionId, activeBannerCountry) {
         if (!listState.isScrollInProgress && activeBannerCountry != null) {
             delay(60_000L)
