@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class ContagiousUiState(
     val config: FeedConfig = FeedConfig(),
@@ -84,6 +86,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var citationsJob: Job? = null
     private var authorProfileJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
+    private val sessionCountryPrefetchedIds = mutableSetOf<String>()
+    private val countryPrefetchSemaphore = Semaphore(2)
     private val citationsCache = mutableMapOf<String, CitationsResult>()
     private val authorProfileCache = mutableMapOf<String, AuthorProfile>()
     private var lastFetchedSignature: String? = null
@@ -333,6 +337,40 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         if (articles.isEmpty()) return
         enrichAuthorsJob?.cancel()
         enrichAuthorsJob = launchEnrichment(articles, persistCache)
+    }
+
+    /**
+     * Proactively resolves missing first-author countries for currently visible articles and
+     * the next ~10 upcoming items ahead of the user's scroll position so flags and banners
+     * appear before the user even reaches them or taps the author panel.
+     */
+    fun prefetchCountriesAround(anchorIndex: Int) {
+        val visible = _uiState.value.visibleArticles
+        if (visible.isEmpty()) return
+        val start = (anchorIndex - 1).coerceAtLeast(0)
+        val end = (anchorIndex + 10).coerceAtMost(visible.lastIndex)
+        if (start > end) return
+
+        val candidates = visible.subList(start, end + 1).filter { article ->
+            article.firstAuthorCountryCode.isNullOrBlank() &&
+                article.id !in sessionCountryPrefetchedIds &&
+                (!article.firstAuthorOrcidUrl.isNullOrBlank() ||
+                    !article.doi.isNullOrBlank() ||
+                    !article.firstAuthorProfileUrl.isNullOrBlank())
+        }
+        if (candidates.isEmpty()) return
+        candidates.forEach { sessionCountryPrefetchedIds.add(it.id) }
+
+        viewModelScope.launch {
+            countryPrefetchSemaphore.withPermit {
+                val resolved = runCatching {
+                    authorMetricsClient.resolveFirstAuthorCountries(candidates)
+                }.getOrDefault(emptyList())
+                if (resolved.isNotEmpty()) {
+                    publishEnrichedSnapshot(resolved, persistCache = true)
+                }
+            }
+        }
     }
 
     private data class FeedSnapshot(
