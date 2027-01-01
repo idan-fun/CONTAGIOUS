@@ -15,6 +15,7 @@ import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.model.ThemeMode
+import com.contagious.app.ui.components.CountryFlagColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -96,11 +97,11 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             sessionPreviouslySeenIds = prefs.loadSeenArticleIds()
 
-            val cached = prefs.loadCachedArticles()
+            val cached = prefs.loadCachedArticles().map(::backfillArticleCountry)
             if (cached.isNotEmpty()) {
                 _rawArticles.value = cached
             }
-            val initialSaved = prefs.loadSavedArticles()
+            val initialSaved = prefs.loadSavedArticles().map(::backfillArticleCountry)
             _savedArticles.value = initialSaved
             val initialNotes = prefs.loadSavedNotes()
             _savedNotes.value = initialNotes
@@ -217,6 +218,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private fun backfillArticleCountry(article: Article): Article {
+        val refined = CountryFlagColors.refineCountryCode(
+            countryCode = article.firstAuthorCountryCode,
+            affiliation = article.firstAuthorAffiliation
+        )
+        return if (refined != article.firstAuthorCountryCode) {
+            article.copy(firstAuthorCountryCode = refined)
+        } else {
+            article
+        }
+    }
+
     private fun mergeArticleMetadata(incoming: Article, existing: Article?): Article {
         return if (existing != null) {
             val mergedDescription = when {
@@ -231,21 +244,26 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 !existing.publicationType.isNullOrBlank() -> existing.publicationType
                 else -> incoming.publicationType ?: "ARTICLE"
             }
+            val mergedAffiliation = incoming.firstAuthorAffiliation ?: existing.firstAuthorAffiliation
+            val mergedCountryCode = CountryFlagColors.refineCountryCode(
+                countryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
+                affiliation = mergedAffiliation
+            )
             incoming.copy(
                 description = mergedDescription,
                 pmcid = incoming.pmcid ?: existing.pmcid,
                 firstAuthorHIndex = incoming.firstAuthorHIndex ?: existing.firstAuthorHIndex,
                 firstAuthorProfileUrl = incoming.firstAuthorProfileUrl ?: existing.firstAuthorProfileUrl,
                 firstAuthorOrcidUrl = incoming.firstAuthorOrcidUrl ?: existing.firstAuthorOrcidUrl,
-                firstAuthorCountryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
-                firstAuthorAffiliation = incoming.firstAuthorAffiliation ?: existing.firstAuthorAffiliation,
+                firstAuthorCountryCode = mergedCountryCode,
+                firstAuthorAffiliation = mergedAffiliation,
                 citedByCount = maxOf(incoming.citedByCount, existing.citedByCount),
                 publicationType = mergedPublicationType,
                 keywords = incoming.keywords.ifEmpty { existing.keywords },
                 tldr = incoming.tldr ?: existing.tldr
             )
         } else {
-            incoming
+            backfillArticleCountry(incoming)
         }
     }
 
@@ -262,8 +280,9 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         if (AuthorMetricsClient.isPlaceholderDescription(article.description)) return true
         val hasLookupId = !article.doi.isNullOrBlank() || !article.pmid.isNullOrBlank()
         if (!hasLookupId) return false
+        val needsCountry = article.firstAuthorCountryCode.isNullOrBlank() && !article.doi.isNullOrBlank()
         val needsFirst = article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank()
-        return needsFirst || article.tldr.isNullOrBlank()
+        return needsCountry || needsFirst || article.tldr.isNullOrBlank()
     }
 
     private fun prioritizedMissingForEnrichment(
@@ -1033,9 +1052,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             }
 
             val currentHIndex = s2Result?.hIndex ?: initialProfile.hIndex
+            val needsCountryFromOpenAlex = initialProfile.countryCode.isNullOrBlank() &&
+                s2Result?.countryCode.isNullOrBlank() &&
+                CountryFlagColors.detectCountryCode(initialProfile.affiliation ?: s2Result?.affiliation) == null
             val needsOpenAlex = currentHIndex == null ||
                 s2Result?.paperCount == null ||
-                s2Result?.citationCount == null
+                s2Result?.citationCount == null ||
+                needsCountryFromOpenAlex
             val initialOrcidId = FeedEngine.extractOrcidId(initialProfile.orcidUrl ?: s2Result?.orcidUrl)
             val openAlexResult = if (needsOpenAlex) {
                 authorMetricsClient.fetchOpenAlexAuthorDetails(article = article, orcidId = initialOrcidId)
@@ -1075,8 +1098,17 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 null
             }
 
+            val resolvedAffiliation = initialProfile.affiliation
+                ?: s2Result?.affiliation
+                ?: openAlexResult?.affiliation
+            val resolvedCountryCode = CountryFlagColors.refineCountryCode(
+                countryCode = initialProfile.countryCode ?: s2Result?.countryCode ?: openAlexResult?.countryCode,
+                affiliation = resolvedAffiliation
+            )
+
             val enrichedProfile = initialProfile.copy(
-                affiliation = initialProfile.affiliation ?: s2Result?.affiliation ?: openAlexResult?.affiliation,
+                countryCode = resolvedCountryCode,
+                affiliation = resolvedAffiliation,
                 hIndex = resolvedHIndex,
                 paperCount = resolvedPaperCount,
                 citationCount = resolvedCitationCount,
@@ -1085,6 +1117,38 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 papers = papers,
                 isNameSearchFallback = isNameFallback
             )
+
+            if (resolvedCountryCode != article.firstAuthorCountryCode ||
+                resolvedAffiliation != article.firstAuthorAffiliation
+            ) {
+                var feedUpdated = false
+                val updatedRaw = _rawArticles.value.map { item ->
+                    if (item.id == article.id) {
+                        val nextAff = item.firstAuthorAffiliation ?: resolvedAffiliation
+                        val nextCc = CountryFlagColors.refineCountryCode(
+                            countryCode = item.firstAuthorCountryCode ?: resolvedCountryCode,
+                            affiliation = nextAff
+                        )
+                        if (nextAff != item.firstAuthorAffiliation || nextCc != item.firstAuthorCountryCode) {
+                            feedUpdated = true
+                            item.copy(firstAuthorAffiliation = nextAff, firstAuthorCountryCode = nextCc)
+                        } else {
+                            item
+                        }
+                    } else {
+                        item
+                    }
+                }
+                if (feedUpdated) {
+                    _rawArticles.value = updatedRaw
+                    applyState(
+                        config = _uiState.value.config,
+                        articles = updatedRaw,
+                        saved = _savedArticles.value,
+                        savedNotes = _savedNotes.value
+                    )
+                }
+            }
 
             val hasAnyMetric = resolvedHIndex != null || resolvedPaperCount != null || resolvedCitationCount != null
             val hadMetricsTransientError = !hasAnyMetric &&

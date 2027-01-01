@@ -670,11 +670,14 @@ class EuropePmcClient(
         val firstAuthor = extractFirstAuthor(item)
         val firstAuthorDto = item.authorList?.author?.firstOrNull()
         val firstAuthorOrcidUrl = extractAuthorOrcidUrl(firstAuthorDto)
-        val firstAuthorAffiliation = extractAuthorAffiliation(
+        val firstAuthorAffiliations = extractAuthorAffiliations(
             author = firstAuthorDto,
             fallbackAffiliation = item.affiliation
         )
-        val firstAuthorCountryCode = CountryFlagColors.detectCountryCode(firstAuthorAffiliation)
+        val firstAuthorAffiliation = firstAuthorAffiliations.firstOrNull()
+        val firstAuthorCountryCode = firstAuthorAffiliations.firstNotNullOfOrNull {
+            CountryFlagColors.detectCountryCode(it)
+        }
         val citedByCount = (item.citedByCount ?: 0).coerceAtLeast(0)
         val publicationType = extractEvidencePublicationType(item, cleanTitle)
         val rawAbstract = cleanMarkup(item.abstractText)
@@ -839,18 +842,28 @@ class EuropePmcClient(
         return if (!fromString.isNullOrBlank()) fromString else "Research Consortium"
     }
 
-    private fun extractAuthorAffiliation(author: EpmcAuthorDto?, fallbackAffiliation: String?): String? {
-        val rawAffiliation = author?.authorAffiliationDetailsList?.authorAffiliation?.firstOrNull()?.affiliation
-            ?.takeIf { it.isNotBlank() }
-            ?: author?.affiliation?.takeIf { it.isNotBlank() }
-            ?: fallbackAffiliation?.takeIf { it.isNotBlank() }
-            ?: return null
-        return cleanMarkup(rawAffiliation)
-            .replace('\n', ' ')
-            .replace(MULTI_SPACE_REGEX, " ")
-            .trim()
-            .trimEnd('.')
-            .takeIf { it.isNotEmpty() }
+    private fun extractAuthorAffiliations(author: EpmcAuthorDto?, fallbackAffiliation: String?): List<String> {
+        val rawCandidates = buildList {
+            author?.authorAffiliationDetailsList?.authorAffiliation.orEmpty().forEach { entry ->
+                entry.affiliation?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+            author?.affiliation?.takeIf { it.isNotBlank() }?.let(::add)
+            fallbackAffiliation?.takeIf { it.isNotBlank() }?.let(::add)
+        }
+        val seen = LinkedHashSet<String>()
+        val result = mutableListOf<String>()
+        for (raw in rawCandidates) {
+            val cleaned = cleanMarkup(raw)
+                .replace('\n', ' ')
+                .replace(MULTI_SPACE_REGEX, " ")
+                .trim()
+                .trimEnd('.')
+                .takeIf { it.isNotEmpty() } ?: continue
+            if (seen.add(cleaned)) {
+                result.add(cleaned)
+            }
+        }
+        return result
     }
 
     private fun extractAuthorOrcidUrl(author: EpmcAuthorDto?): String? {
