@@ -25,8 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 data class ContagiousUiState(
     val config: FeedConfig = FeedConfig(),
@@ -86,10 +85,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var enrichSearchJob: Job? = null
     private var citationsJob: Job? = null
     private var authorProfileJob: Job? = null
-    private var countryCacheSaveJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
-    private val sessionCountryPrefetchedIds = mutableSetOf<String>()
-    private val countryPrefetchSemaphore = Semaphore(2)
     private val citationsCache = mutableMapOf<String, CitationsResult>()
     private val authorProfileCache = mutableMapOf<String, AuthorProfile>()
     private var lastFetchedSignature: String? = null
@@ -103,11 +99,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             sessionPreviouslySeenIds = prefs.loadSeenArticleIds()
 
-            val cached = prefs.loadCachedArticles().map(::backfillArticleCountry)
+            val rawCached = prefs.loadCachedArticles()
+            val cached = withContext(Dispatchers.Default) { rawCached.map(::backfillArticleCountry) }
             if (cached.isNotEmpty()) {
                 _rawArticles.value = cached
             }
-            val initialSaved = prefs.loadSavedArticles().map(::backfillArticleCountry)
+            val rawSaved = prefs.loadSavedArticles()
+            val initialSaved = withContext(Dispatchers.Default) { rawSaved.map(::backfillArticleCountry) }
             _savedArticles.value = initialSaved
             val initialNotes = prefs.loadSavedNotes()
             _savedNotes.value = initialNotes
@@ -251,7 +249,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 else -> incoming.publicationType ?: "ARTICLE"
             }
             val mergedAffiliation = incoming.firstAuthorAffiliation ?: existing.firstAuthorAffiliation
-            val mergedCountryCode = CountryFlagColors.refineCountryCode(
+            val mergedCountryCode = CountryFlagColors.refineSubNation(
                 countryCode = incoming.firstAuthorCountryCode ?: existing.firstAuthorCountryCode,
                 affiliation = mergedAffiliation
             )
@@ -269,7 +267,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 tldr = incoming.tldr ?: existing.tldr
             )
         } else {
-            backfillArticleCountry(incoming)
+            incoming
         }
     }
 
@@ -286,9 +284,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         if (AuthorMetricsClient.isPlaceholderDescription(article.description)) return true
         val hasLookupId = !article.doi.isNullOrBlank() || !article.pmid.isNullOrBlank()
         if (!hasLookupId) return false
-        val needsCountry = article.firstAuthorCountryCode.isNullOrBlank() && !article.doi.isNullOrBlank()
         val needsFirst = article.firstAuthorHIndex == null || article.firstAuthorProfileUrl.isNullOrBlank()
-        return needsCountry || needsFirst || article.tldr.isNullOrBlank()
+        return needsFirst || article.tldr.isNullOrBlank()
     }
 
     private fun prioritizedMissingForEnrichment(
@@ -314,13 +311,45 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private suspend fun publishEnrichedSnapshot(snapshot: List<Article>, persistCache: Boolean) {
-        val merged = mergeEnrichedSnapshot(_rawArticles.value, snapshot)
-        if (merged != _rawArticles.value) {
-            _rawArticles.value = merged
-            if (persistCache) {
-                prefs.saveCachedArticles(merged)
-            }
-            applyState(articles = merged)
+        val currentRaw = _rawArticles.value
+        val currentUi = _uiState.value
+        val currentSaved = _savedArticles.value
+        val currentNotes = _savedNotes.value
+        val computed = withContext(Dispatchers.Default) {
+            val merged = mergeEnrichedSnapshot(currentRaw, snapshot)
+            if (merged == currentRaw) return@withContext null
+            val feedSnapshot = computeFeedSnapshot(
+                articles = merged,
+                config = currentUi.config,
+                searchQuery = currentUi.searchQuery,
+                quickJournalId = currentUi.quickJournalFilterId,
+                quickCategoryId = currentUi.quickCategoryFilterId,
+                quickPublicationType = currentUi.quickPublicationTypeFilter,
+                onlyWatchlist = currentUi.isWatchlistFilterActive
+            )
+            val filteredSaved = FeedEngine.filterAndSortSaved(
+                articles = currentSaved,
+                sortOption = currentUi.config.savedSortOption,
+                searchQuery = currentUi.savedSearchQuery,
+                notesByArticleId = currentNotes
+            )
+            Triple(merged, feedSnapshot, filteredSaved)
+        } ?: return
+
+        val (merged, feedSnapshot, filteredSaved) = computed
+        _rawArticles.value = merged
+        _uiState.update {
+            it.copy(
+                visibleArticles = feedSnapshot.visibleArticles,
+                previouslyShownDividerIndex = feedSnapshot.dividerIndex,
+                savedArticles = filteredSaved,
+                isWatchlistFilterActive = feedSnapshot.effectiveWatchlistFilter,
+                watchlistMatchCount = feedSnapshot.watchlistMatchCount,
+                totalFetchedCount = merged.size
+            )
+        }
+        if (persistCache) {
+            prefs.saveCachedArticles(merged)
         }
     }
 
@@ -339,78 +368,6 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         if (articles.isEmpty()) return
         enrichAuthorsJob?.cancel()
         enrichAuthorsJob = launchEnrichment(articles, persistCache)
-    }
-
-    /**
-     * Proactively resolves missing first-author countries for currently visible articles and
-     * the next ~10 upcoming items ahead of the user's scroll position so flags and banners
-     * appear before the user even reaches them or taps the author panel.
-     */
-    fun prefetchCountriesAround(anchorIndex: Int) {
-        val visible = _uiState.value.visibleArticles
-        if (visible.isEmpty()) return
-        val start = (anchorIndex - 1).coerceAtLeast(0)
-        val end = (anchorIndex + 10).coerceAtMost(visible.lastIndex)
-        if (start > end) return
-
-        val candidates = visible.subList(start, end + 1).filter { article ->
-            article.firstAuthorCountryCode.isNullOrBlank() &&
-                article.id !in sessionCountryPrefetchedIds &&
-                (!article.firstAuthorOrcidUrl.isNullOrBlank() ||
-                    !article.doi.isNullOrBlank() ||
-                    !article.firstAuthorProfileUrl.isNullOrBlank())
-        }
-        if (candidates.isEmpty()) return
-        candidates.forEach { sessionCountryPrefetchedIds.add(it.id) }
-
-        viewModelScope.launch {
-            countryPrefetchSemaphore.withPermit {
-                val resolved = runCatching {
-                    authorMetricsClient.resolveFirstAuthorCountries(candidates)
-                }.getOrDefault(emptyList())
-                if (resolved.isNotEmpty()) {
-                    applyPrefetchedCountries(resolved)
-                }
-            }
-        }
-    }
-
-    private fun applyPrefetchedCountries(resolved: List<Article>) {
-        val byId = resolved.associateBy { it.id }
-        var rawChanged = false
-        val nextRaw = _rawArticles.value.map { existing ->
-            val update = byId[existing.id] ?: return@map existing
-            val nextAff = existing.firstAuthorAffiliation ?: update.firstAuthorAffiliation
-            val nextCc = existing.firstAuthorCountryCode ?: update.firstAuthorCountryCode
-            if (nextAff != existing.firstAuthorAffiliation || nextCc != existing.firstAuthorCountryCode) {
-                rawChanged = true
-                existing.copy(firstAuthorAffiliation = nextAff, firstAuthorCountryCode = nextCc)
-            } else {
-                existing
-            }
-        }
-        if (!rawChanged) return
-        _rawArticles.value = nextRaw
-        _uiState.update { state ->
-            var visibleChanged = false
-            val nextVisible = state.visibleArticles.map { existing ->
-                val update = byId[existing.id] ?: return@map existing
-                val nextAff = existing.firstAuthorAffiliation ?: update.firstAuthorAffiliation
-                val nextCc = existing.firstAuthorCountryCode ?: update.firstAuthorCountryCode
-                if (nextAff != existing.firstAuthorAffiliation || nextCc != existing.firstAuthorCountryCode) {
-                    visibleChanged = true
-                    existing.copy(firstAuthorAffiliation = nextAff, firstAuthorCountryCode = nextCc)
-                } else {
-                    existing
-                }
-            }
-            if (visibleChanged) state.copy(visibleArticles = nextVisible) else state
-        }
-        countryCacheSaveJob?.cancel()
-        countryCacheSaveJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(2_000L)
-            prefs.saveCachedArticles(_rawArticles.value)
-        }
     }
 
     private data class FeedSnapshot(
@@ -552,27 +509,30 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     return@collect
                 }
 
-                // Preserve any already-enriched author metrics across progressive waves
-                val existingById = _rawArticles.value.associateBy { it.id }
-                val mergedArticles = progress.articles.map { incoming ->
-                    mergeArticleMetadata(incoming, existingById[incoming.id])
+                // Preserve any already-enriched author metrics across progressive waves off the main thread
+                val existingRaw = _rawArticles.value
+                val currentUi = _uiState.value
+                val latestConfig = currentUi.config
+                val latestSearch = currentUi.searchQuery
+                val (mergedArticles, snapshot) = withContext(Dispatchers.Default) {
+                    val existingById = existingRaw.associateBy { it.id }
+                    val merged = progress.articles.map { incoming ->
+                        mergeArticleMetadata(incoming, existingById[incoming.id])
+                    }
+                    val snap = computeFeedSnapshot(
+                        articles = merged,
+                        config = latestConfig,
+                        searchQuery = latestSearch,
+                        quickJournalId = currentUi.quickJournalFilterId,
+                        quickCategoryId = currentUi.quickCategoryFilterId,
+                        quickPublicationType = currentUi.quickPublicationTypeFilter,
+                        onlyWatchlist = currentUi.isWatchlistFilterActive
+                    )
+                    merged to snap
                 }
 
                 _rawArticles.value = mergedArticles
                 lastFetchedSignature = sig
-
-                val currentUi = _uiState.value
-                val latestConfig = currentUi.config
-                val latestSearch = currentUi.searchQuery
-                val snapshot = computeFeedSnapshot(
-                    articles = mergedArticles,
-                    config = latestConfig,
-                    searchQuery = latestSearch,
-                    quickJournalId = currentUi.quickJournalFilterId,
-                    quickCategoryId = currentUi.quickCategoryFilterId,
-                    quickPublicationType = currentUi.quickPublicationTypeFilter,
-                    onlyWatchlist = currentUi.isWatchlistFilterActive
-                )
                 _uiState.update {
                     it.copy(
                         visibleArticles = snapshot.visibleArticles,

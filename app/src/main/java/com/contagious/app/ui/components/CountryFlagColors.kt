@@ -674,6 +674,8 @@ Regex("\\b(kingstown|bequia|mustique|grenadines)\\b") to "VC"
         ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR", ".ps" to "PS", ".sn" to "SN", ".kh" to "KH", ".np" to "NP", ".mw" to "MW", ".mz" to "MZ", ".gm" to "GM", ".zm" to "ZM", ".zw" to "ZW", ".lk" to "LK", ".cm" to "CM", ".ci" to "CI", ".ml" to "ML", ".gn" to "GN", ".sl" to "SL", ".bw" to "BW", ".cu" to "CU", ".pa" to "PA", ".cr" to "CR", ".ht" to "HT", ".do" to "DO", ".bo" to "BO", ".jo" to "JO", ".la" to "LA", ".uz" to "UZ", ".is" to "IS", ".bg" to "BG", ".rs" to "RS", ".ga" to "GA", ".mm" to "MM", ".dz" to "DZ", ".qa" to "QA", ".ve" to "VE", ".pg" to "PG", ".fj" to "FJ", ".uy" to "UY", ".py" to "PY", ".gt" to "GT", ".hn" to "HN", ".jm" to "JM", ".ao" to "AO", ".na" to "NA", ".sd" to "SD", ".iq" to "IQ", ".kw" to "KW", ".cy" to "CY", ".bh" to "BH", ".ly" to "LY", ".sy" to "SY", ".ye" to "YE", ".af" to "AF", ".mn" to "MN", ".bt" to "BT", ".bn" to "BN", ".kg" to "KG", ".mv" to "MV", ".tj" to "TJ", ".tl" to "TL", ".tm" to "TM", ".al" to "AL", ".am" to "AM", ".az" to "AZ", ".ba" to "BA", ".ge" to "GE", ".by" to "BY", ".ee" to "EE", ".lt" to "LT", ".lu" to "LU", ".lv" to "LV", ".md" to "MD", ".me" to "ME", ".mk" to "MK", ".mt" to "MT", ".bi" to "BI", ".bj" to "BJ", ".cf" to "CF", ".cv" to "CV", ".dj" to "DJ", ".er" to "ER", ".gq" to "GQ", ".lr" to "LR", ".ls" to "LS", ".mr" to "MR", ".mu" to "MU", ".ne" to "NE", ".sc" to "SC", ".so" to "SO", ".ss" to "SS", ".sz" to "SZ", ".td" to "TD", ".tg" to "TG", ".bz" to "BZ", ".gy" to "GY", ".ni" to "NI", ".pr" to "PR", ".sr" to "SR", ".sv" to "SV", ".tt" to "TT", ".sb" to "SB", ".vu" to "VU", ".ws" to "WS", ".ad" to "AD", ".ag" to "AG", ".bb" to "BB", ".bs" to "BS", ".dm" to "DM", ".fm" to "FM", ".gd" to "GD", ".ki" to "KI", ".km" to "KM", ".kn" to "KN", ".lc" to "LC", ".li" to "LI", ".mc" to "MC", ".mh" to "MH", ".nr" to "NR", ".pw" to "PW", ".sm" to "SM", ".st" to "ST", ".to" to "TO", ".tv" to "TV", ".va" to "VA", ".vc" to "VC"
     )
 
+    private val emailDomainRegex = Regex("@[a-z0-9.-]+(\\.[a-z]{2})\\b")
+
     fun paletteFor(countryCode: String?): FlagPalette? {
         if (countryCode.isNullOrBlank()) return null
         return palettes[countryCode.uppercase(Locale.US)]
@@ -707,11 +709,28 @@ Regex("\\b(kingstown|bequia|mustique|grenadines)\\b") to "VC"
         }
 
         // Pass 3: Email domain ccTLD fallback
-        val emailDomain = Regex("@[a-z0-9.-]+(\\.[a-z]{2})\\b").find(lower)?.groupValues?.getOrNull(1)
+        val emailDomain = emailDomainRegex.find(lower)?.groupValues?.getOrNull(1)
         if (emailDomain != null) {
             tldMap[emailDomain]?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Fast sub-nation refinement only (checks UK sub-nations and IL-HOL without running full detection).
+     */
+    fun refineSubNation(countryCode: String?, affiliation: String?): String? {
+        val normalized = countryCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+        if (affiliation.isNullOrBlank()) return normalized
+        if (normalized == "GB") {
+            val lower = affiliation.lowercase(Locale.US)
+            for ((subRegex, subCode) in ukSubNationCityMatchers) {
+                if (subRegex.containsMatchIn(lower)) return subCode
+            }
+        } else if (normalized == "IL" && ilHolonRegex.containsMatchIn(affiliation.lowercase(Locale.US))) {
+            return "IL-HOL"
+        }
+        return normalized
     }
 
     /**
@@ -722,15 +741,6 @@ Regex("\\b(kingstown|bequia|mustique|grenadines)\\b") to "VC"
     fun refineCountryCode(countryCode: String?, affiliation: String?): String? {
         val normalized = countryCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
         if (normalized == null) return detectCountryCode(affiliation)
-        if (affiliation.isNullOrBlank()) return normalized
-        val lower = affiliation.lowercase(Locale.US)
-        if (normalized == "GB") {
-            for ((subRegex, subCode) in ukSubNationCityMatchers) {
-                if (subRegex.containsMatchIn(lower)) return subCode
-            }
-        } else if (normalized == "IL" && ilHolonRegex.containsMatchIn(lower)) {
-            return "IL-HOL"
-        }
-        return normalized
+        return refineSubNation(normalized, affiliation)
     }
 }
