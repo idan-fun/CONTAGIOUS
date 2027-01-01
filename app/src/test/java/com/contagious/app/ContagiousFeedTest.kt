@@ -1825,6 +1825,129 @@ class ContagiousFeedTest {
     }
 
     @Test
+    fun `detectCountryCode and refineCountryCode match universities and hospitals without explicit country`() {
+        val resolver = com.contagious.app.ui.components.CountryFlagColors
+        // UK universities & hospitals
+        assertEquals("GB-SCT", resolver.detectCountryCode("University of Glasgow"))
+        assertEquals("GB-SCT", resolver.detectCountryCode("MRC-University of Glasgow Centre for Virus Research"))
+        assertEquals("GB-SCT", resolver.detectCountryCode("University of Aberdeen"))
+        assertEquals("GB", resolver.detectCountryCode("University of Leicester"))
+        assertEquals("GB", resolver.detectCountryCode("University Hospitals of Leicester NHS Trust"))
+        assertEquals("GB", resolver.detectCountryCode("Glenfield Hospital"))
+        assertEquals("GB", resolver.detectCountryCode("University of Leeds"))
+        assertEquals("GB", resolver.detectCountryCode("University of Sheffield"))
+        assertEquals("GB", resolver.detectCountryCode("University of Nottingham"))
+        assertEquals("GB", resolver.detectCountryCode("University of Southampton"))
+        assertEquals("GB", resolver.detectCountryCode("Imperial College Healthcare NHS Trust"))
+        assertEquals("GB", resolver.detectCountryCode("Great Ormond Street Hospital"))
+        assertEquals("GB", resolver.detectCountryCode("London School of Hygiene & Tropical Medicine"))
+
+        // US, Israel, Europe, Asia, Australia, Canada universities & hospitals
+        assertEquals("US", resolver.detectCountryCode("Mayo Clinic"))
+        assertEquals("US", resolver.detectCountryCode("Massachusetts General Hospital"))
+        assertEquals("US", resolver.detectCountryCode("Vanderbilt University Medical Center"))
+        assertEquals("IL", resolver.detectCountryCode("Sheba Medical Center"))
+        assertEquals("IL", resolver.detectCountryCode("Hadassah Medical Center"))
+        assertEquals("IL-HOL", resolver.detectCountryCode("Edith Wolfson Medical Center"))
+        assertEquals("DE", resolver.detectCountryCode("Charité - Universitätsmedizin"))
+        assertEquals("FR", resolver.detectCountryCode("Institut Pasteur"))
+        assertEquals("SE", resolver.detectCountryCode("Karolinska Institutet"))
+        assertEquals("NL", resolver.detectCountryCode("Radboud University Medical Center"))
+        assertEquals("CA", resolver.detectCountryCode("McGill University Health Centre"))
+        assertEquals("AU", resolver.detectCountryCode("Peter Doherty Institute for Infection and Immunity"))
+
+        // refineCountryCode upgrades GB -> GB-SCT / GB-WLS / GB-NIR and backfills null from affiliation
+        assertEquals("GB-SCT", resolver.refineCountryCode("GB", "University of Glasgow"))
+        assertEquals("GB", resolver.refineCountryCode("GB", "University of Leicester"))
+        assertEquals("GB", resolver.refineCountryCode(null, "University of Leicester"))
+        assertEquals("IL-HOL", resolver.refineCountryCode("IL", "Wolfson Medical Center"))
+        assertEquals("DE", resolver.refineCountryCode("DE", "Unknown Institute"))
+    }
+
+    @Test
+    fun `parseOpenAlexAuthorJson extracts and refines countryCode from institution`() {
+        val client = AuthorMetricsClient()
+        val glasgow = client.parseOpenAlexAuthorJson(
+            """
+            {
+              "id": "https://openalex.org/A1",
+              "display_name": "Ewan McGregor",
+              "works_count": 20,
+              "cited_by_count": 400,
+              "summary_stats": { "h_index": 11 },
+              "last_known_institutions": [
+                { "display_name": "University of Glasgow", "country_code": "GB" }
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("University of Glasgow", glasgow.affiliation)
+        assertEquals("GB-SCT", glasgow.countryCode)
+
+        val leicester = client.parseOpenAlexAuthorJson(
+            """
+            {
+              "id": "https://openalex.org/A2",
+              "display_name": "Priya Patel",
+              "works_count": 15,
+              "cited_by_count": 250,
+              "summary_stats": { "h_index": 9 },
+              "affiliations": [
+                { "institution": { "display_name": "University of Leicester", "country_code": "GB" } }
+              ]
+            }
+            """.trimIndent()
+        )
+        assertEquals("University of Leicester", leicester.affiliation)
+        assertEquals("GB", leicester.countryCode)
+    }
+
+    @Test
+    fun `EuropePmcClient detects country across multiple first-author affiliations`() {
+        val mockJson = """
+            {
+              "resultList": {
+                "result": [
+                  {
+                    "id": "40000001",
+                    "pmid": "40000001",
+                    "doi": "10.1093/cid/ciaf999",
+                    "title": "Antimicrobial stewardship outcomes in acute respiratory infection",
+                    "pubYear": "2026",
+                    "firstPublicationDate": "2026-04-01",
+                    "abstractText": "Cohort study of antimicrobial stewardship in hospitalized adults.",
+                    "journalInfo": {
+                      "journal": {
+                        "title": "Clinical Infectious Diseases",
+                        "issn": "1058-4838"
+                      }
+                    },
+                    "authorList": {
+                      "author": [
+                        {
+                          "firstName": "Sarah",
+                          "lastName": "Patel",
+                          "authorAffiliationDetailsList": {
+                            "authorAffiliation": [
+                              { "affiliation": "Department of Respiratory Sciences" },
+                              { "affiliation": "University of Leicester" }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val articles = EuropePmcClient().parseResponseJson(mockJson)
+        assertEquals(1, articles.size)
+        assertEquals("Department of Respiratory Sciences", articles.first().firstAuthorAffiliation)
+        assertEquals("GB", articles.first().firstAuthorCountryCode)
+    }
+
+    @Test
     fun `fetchOpenAlexAuthorDetails resolves author metrics by ORCID and by DOI fallback`() = runTest {
         val server = MockWebServer()
         // 1. Direct ORCID lookup

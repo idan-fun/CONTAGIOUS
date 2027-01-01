@@ -402,10 +402,10 @@ Regex("\\bvanuatu\\b") to "VU",
 Regex("(?<!american )\\bsamoa\\b") to "WS"
     )
 
-    // Refines an explicit UK match (GB) to a constituent nation when a Scottish/Welsh/NI city appears
+    // Refines an explicit UK match (GB) to a constituent nation when a Scottish/Welsh/NI city or institution appears
     private val ukSubNationCityMatchers: List<Pair<Regex, String>> = listOf(
-        Regex("\\b(edinburgh|glasgow|aberdeen|dundee|st\\.? andrews|inverness|pitlochry)\\b") to "GB-SCT",
-        Regex("\\b(cardiff|swansea|bangor|aberystwyth|newport|snowdonia|eryri|conwy)\\b") to "GB-WLS",
+        Regex("\\b(edinburgh|glasgow|aberdeen|dundee|st\\.? andrews|strathclyde|stirling|heriot-watt|inverness|pitlochry|ninewells|nhs scotland|nhs lothian|nhs greater glasgow|public health scotland)\\b") to "GB-SCT",
+        Regex("\\b(cardiff|swansea|bangor|aberystwyth|newport|snowdonia|eryri|conwy|nhs wales|public health wales)\\b") to "GB-WLS",
         Regex("\\b(belfast|derry|londonderry|coleraine|ulster|antrim|giant's causeway)\\b") to "GB-NIR"
     )
 
@@ -417,49 +417,52 @@ Regex("(?<!american )\\bsamoa\\b") to "WS"
         ",\\s*(?:CA|NY|MA|TX|PA|IL|WA|NC|GA|FL|MI|OH|MN|CO|CT|VA|NJ|TN|MO|AZ|OR|UT|WI|IN|LA|AL|KY|SC|OK|IA|KS|AR|NM|NE|WV|ID|HI|NH|ME|RI|MT|DE|SD|ND|AK|VT|WY|DC)(?:\\s+\\d{5}|\\b)|,\\s*MD\\s+\\d{5}\\b"
     )
 
-    // Pass 2: Cities, regions, and flagship institutions (only used when no explicit country appeared)
+    // Pass 2: Cities, regions, and flagship universities/hospitals (only used when no explicit country appeared)
     private val cityAndRegionMatchers: List<Pair<Regex, String>> = listOf(
         ilHolonRegex to "IL-HOL",
-        Regex("\\b(california|massachusetts|new york|new mexico|new hampshire|new jersey|texas|maryland|pennsylvania|washington|north carolina|south carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\. louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|boston|baltimore|bethesda|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|stanford|harvard|yale|johns hopkins|beth israel|dartmouth|cdc|nih)\\b") to "US",
-        Regex("\\b(toronto|montreal|vancouver|ottawa|quebec|ontario)\\b") to "CA",
-        Regex("\\b(unsw|nsw|sydney|melbourne|brisbane|perth|adelaide)\\b") to "AU",
-        Regex("\\b(auckland|wellington|otago)\\b") to "NZ",
-        Regex("\\b(edinburgh|glasgow|dundee|st\\.? andrews|inverness|pitlochry)\\b") to "GB-SCT",
-        Regex("\\b(cardiff|swansea|aberystwyth|snowdonia|eryri|conwy)\\b") to "GB-WLS",
-        Regex("\\b(belfast|londonderry|coleraine|antrim|giant's causeway)\\b") to "GB-NIR",
-        Regex("\\b(london|oxford|cambridge|birmingham|manchester|liverpool|bristol)\\b") to "GB",
-        Regex("\\b(berlin|munich|heidelberg)\\b") to "DE",
-        Regex("\\b(paris|lyon|marseille)\\b") to "FR",
-        Regex("\\b(rome|milan|bologna)\\b") to "IT",
-        Regex("\\b(madrid|barcelona)\\b") to "ES",
-        Regex("\\b(holland|amsterdam|rotterdam|utrecht|leiden)\\b") to "NL",
-        Regex("\\b(zurich|geneva|basel|lausanne|bern)\\b") to "CH",
-        Regex("\\b(stockholm|uppsala|gothenburg)\\b") to "SE",
-        Regex("\\b(oslo|bergen)\\b") to "NO",
-        Regex("\\b(copenhagen|aarhus)\\b") to "DK",
-        Regex("\\bhelsinki\\b") to "FI",
-        Regex("\\b(brussels|antwerp|leuven|ghent)\\b") to "BE",
-        Regex("\\b(vienna|graz|innsbruck)\\b") to "AT",
-        Regex("\\b(warsaw|krakow)\\b") to "PL",
-        Regex("\\bdublin\\b") to "IE",
-        Regex("\\b(lisbon|porto)\\b") to "PT",
-        Regex("\\b(athens|thessaloniki)\\b") to "GR",
-        Regex("\\bprague\\b") to "CZ",
-        Regex("\\bbudapest\\b") to "HU",
-        Regex("\\bbucharest\\b") to "RO",
-        Regex("\\bkyiv\\b") to "UA",
-        Regex("\\bmoscow\\b") to "RU",
-        Regex("\\btaipei\\b") to "TW",
-        Regex("\\b(beijing|shanghai|guangzhou|wuhan|shenzhen)\\b") to "CN",
-        Regex("\\b(tokyo|osaka|kyoto|nagasaki)\\b") to "JP",
-        Regex("\\bseoul\\b") to "KR",
-        Regex("\\b(new delhi|mumbai|bengaluru|bangalore|chennai|vellore)\\b") to "IN",
-        Regex("\\b(são paulo|sao paulo|rio de janeiro)\\b") to "BR",
-        Regex("\\bbuenos aires\\b") to "AR",
-        Regex("\\bsantiago\\b") to "CL",
-        Regex("\\b(bogota|bogotá|medellin)\\b") to "CO",
-        Regex("\\blima\\b") to "PE",
-        Regex("\\b(cape town|johannesburg|pretoria|durban)\\b") to "ZA",
+        Regex("\\b(california|massachusetts|new york|new mexico|new hampshire|new jersey|texas|maryland|pennsylvania|washington|north carolina|south carolina|colorado|arizona|tucson|ohio|cleveland|missouri|st\\.? louis|illinois|tennessee|utah|wisconsin|oregon|alabama|virginia|west virginia|indiana|louisiana|georgia|florida|michigan|minnesota|connecticut|iowa|kansas|kentucky|arkansas|oklahoma|nebraska|nevada|idaho|montana|wyoming|vermont|maine|rhode island|delaware|hawaii|alaska|north dakota|south dakota|mississippi|district of columbia|boston|baltimore|bethesda|miami|pittsburgh|atlanta|seattle|chicago|houston|philadelphia|los angeles|san francisco|san diego|sacramento|palo alto|la jolla|new haven|providence|rochester|syracuse|buffalo|albany|princeton|ann arbor|detroit|minneapolis|madison|milwaukee|indianapolis|columbus|cincinnati|nashville|memphis|charlotte|chapel hill|raleigh|charlottesville|dallas|austin|san antonio|galveston|denver|phoenix|scottsdale|salt lake city|portland|new orleans|gainesville|tampa|orlando|jacksonville|stanford|harvard|yale|johns hopkins|beth israel|dartmouth|emory|vanderbilt|duke university|duke health|mayo clinic|massachusetts general|mass general|brigham and women|dana-farber|memorial sloan kettering|mount sinai|nyu langone|columbia university|weill cornell|cornell university|rockefeller university|penn medicine|children'?s hospital of philadelphia|cedars-sinai|ucla|ucsf|ucsd|uc berkeley|caltech|broad institute|fred hutch|scripps research|baylor college|md anderson|ut southwestern|northwestern university|northwestern medicine|rush university|case western|wake forest|georgetown university|george washington university|walter reed|usamriid|kaiser permanente|cleveland clinic|henry ford health|st\\.? jude|cincinnati children|boston children|texas children|seattle children|nationwide children|albert einstein college|montefiore|northwell|tufts|brown university|tulane|geisinger|intermountain|marshfield clinic|rocky mountain laboratories|cdc|nih)\\b") to "US",
+        Regex("\\b(tel aviv|jerusalem|haifa|beer[- ]?sheva|beersheba|rehovot|petah tikva|ramat gan|kfar saba|nahariya|safed|tzfat|ashkelon|ashdod|hadera|afula|zerifin|tzrifin|tel hashomer|sheba|ichilov|sourasky|hadassah|shaare zedek|rambam|soroka|beilinson|rabin medical center|schneider children|assuta|barzilai|shamir medical center|assaf harofeh|meir medical center|kaplan medical center|hillel yaffe|emek medical center|galilee medical center|ziv medical center|weizmann|technion|hebrew university|ben[- ]?gurion|bar[- ]?ilan|clalit|maccabi)\\b") to "IL",
+        Regex("\\b(toronto|montreal|montréal|vancouver|ottawa|quebec|québec|ontario|alberta|british columbia|manitoba|saskatchewan|nova scotia|new brunswick|calgary|edmonton|winnipeg|halifax|saskatoon|sherbrooke|mcgill|mcmaster|dalhousie|laval|sunnybrook|sickkids|hospital for sick children|university health network|bc children)\\b") to "CA",
+        Regex("\\b(unsw|nsw|sydney|melbourne|brisbane|perth|adelaide|canberra|hobart|darwin|townsville|wollongong|geelong|queensland|western australia|south australia|tasmania|monash|doherty institute|peter doherty|kirby institute|burnet institute|telethon kids|murdoch children|garvan|qimr|alfred hospital|royal melbourne|westmead)\\b") to "AU",
+        Regex("\\b(auckland|wellington|otago|christchurch|dunedin)\\b") to "NZ",
+        Regex("\\b(edinburgh|glasgow|dundee|st\\.? andrews|strathclyde|stirling|heriot-watt|university of aberdeen|aberdeen royal infirmary|inverness|pitlochry|ninewells|nhs scotland|nhs lothian|nhs greater glasgow|public health scotland)\\b") to "GB-SCT",
+        Regex("\\b(cardiff|swansea|aberystwyth|bangor university|snowdonia|eryri|conwy|nhs wales|public health wales)\\b") to "GB-WLS",
+        Regex("\\b(belfast|londonderry|coleraine|ulster university|queen'?s university belfast|antrim|giant's causeway)\\b") to "GB-NIR",
+        Regex("\\b(london|oxford|cambridge|birmingham|manchester|liverpool|bristol|leicester|leeds|sheffield|nottingham|southampton|newcastle upon tyne|newcastle university|warwick|exeter|norwich|plymouth|coventry|brighton|gloucester|worcester|cheltenham|guildford|colchester|canterbury|yorkshire|lancashire|hampshire|devon|cornwall|oxfordshire|cambridgeshire|leicestershire|nottinghamshire|university of york|university of bath|university of reading|university of surrey|university of sussex|lancaster university|durham university|university of east anglia|university of hull|university of kent|university of essex|keele university|loughborough|imperial college|university college london|king'?s college|queen mary university|london school of hygiene|lshtm|st\\.? george'?s|guy'?s and st\\.? thomas|great ormond street|royal free|addenbrooke|john radcliffe|francis crick|wellcome sanger|ukhsa|uk health security agency|nhs trust|nhs foundation trust|barts health|glenfield hospital|leicester royal infirmary)\\b") to "GB",
+        Regex("\\b(berlin|munich|münchen|heidelberg|hamburg|frankfurt|cologne|köln|düsseldorf|dusseldorf|stuttgart|leipzig|dresden|hannover|freiburg|tübingen|tuebingen|bonn|münster|muenster|göttingen|goettingen|marburg|giessen|gießen|würzburg|wuerzburg|erlangen|nürnberg|nuremberg|mainz|aachen|essen|bochum|kiel|lübeck|luebeck|rostock|jena|ulm|regensburg|augsburg|charité|charite|robert koch|bernhard nocht|helmholtz|max planck|universitätsklinikum|universitatsklinikum|uniklinik)\\b") to "DE",
+        Regex("\\b(paris|lyon|marseille|toulouse|bordeaux|lille|strasbourg|nantes|montpellier|nice|rennes|grenoble|rouen|nancy|dijon|tours|angers|clermont-ferrand|besançon|besancon|caen|amiens|poitiers|limoges|reims|pasteur|inserm|cnrs|ap-hp|aphp|chu de|sorbonne|pitié-salpêtrière|pitie-salpetriere|bichat|necker|gustave roussy)\\b") to "FR",
+        Regex("\\b(rome|roma|milan|milano|bologna|florence|firenze|naples|napoli|turin|torino|padua|padova|venice|venezia|genoa|genova|pisa|verona|pavia|palermo|bari|catania|trieste|parma|modena|siena|perugia|brescia|bergamo|udine|sapienza|san raffaele|humanitas|spallanzani|bambino gesù|bambino gesu|gemelli|policlinico|ospedale|irccs|istituto superiore di sanità)\\b") to "IT",
+        Regex("\\b(madrid|barcelona|valencia|seville|sevilla|bilbao|malaga|málaga|zaragoza|murcia|granada|salamanca|santiago de compostela|pamplona|santander|oviedo|valladolid|alicante|córdoba|cordoba|hospital clínic|hospital clinic|vall d'hebron|gregorio marañón|hospital universitario la paz|ramón y cajal|12 de octubre|carlos iii|isglobal|ciberinfec)\\b") to "ES",
+        Regex("\\b(holland|amsterdam|rotterdam|utrecht|leiden|groningen|nijmegen|maastricht|eindhoven|delft|wageningen|tilburg|radboud|erasmus mc|erasmus medical|rivm|umc utrecht|amsterdam umc|lumc|umcg)\\b") to "NL",
+        Regex("\\b(zurich|zürich|geneva|genève|basel|lausanne|bern|berne|st\\.? gallen|lugano|fribourg|neuchâtel|eth zurich|epfl|inselspital|chuv|swisstph|swiss tropical)\\b") to "CH",
+        Regex("\\b(stockholm|uppsala|gothenburg|göteborg|lund|malmö|malmo|umeå|umea|linköping|linkoping|örebro|orebro|karolinska|sahlgrenska)\\b") to "SE",
+        Regex("\\b(oslo|bergen|trondheim|tromsø|tromso|stavanger|ntnu|rikshospitalet|ullevål|haukeland)\\b") to "NO",
+        Regex("\\b(copenhagen|københavn|aarhus|odense|aalborg|roskilde|rigshospitalet|statens serum institut|hvidovre)\\b") to "DK",
+        Regex("\\b(helsinki|turku|tampere|oulu|kuopio|jyväskylä|jyvaskyla)\\b") to "FI",
+        Regex("\\b(brussels|bruxelles|antwerp|antwerpen|leuven|louvain|ghent|gent|liège|liege|namur|mons|ku leuven|uz leuven|uclouvain|sciensano)\\b") to "BE",
+        Regex("\\b(vienna|wien|graz|innsbruck|salzburg|linz)\\b") to "AT",
+        Regex("\\b(warsaw|warszawa|krakow|kraków|wroclaw|wrocław|poznan|poznań|gdansk|gdańsk|lodz|łódź|katowice|lublin|szczecin|bialystok|białystok|jagiellonian)\\b") to "PL",
+        Regex("\\b(dublin|cork|galway|limerick|maynooth|trinity college dublin|beaumont hospital|mater misericordiae)\\b") to "IE",
+        Regex("\\b(lisbon|lisboa|porto|coimbra|braga|aveiro|faro)\\b") to "PT",
+        Regex("\\b(athens|thessaloniki|patras|heraklion|ioannina)\\b") to "GR",
+        Regex("\\b(prague|praha|brno|ostrava|plzen|olomouc)\\b") to "CZ",
+        Regex("\\b(budapest|debrecen|szeged|pecs|pécs|semmelweis)\\b") to "HU",
+        Regex("\\b(bucharest|bucurești|cluj-napoca|timisoara|timișoara|iasi|iași)\\b") to "RO",
+        Regex("\\b(kyiv|kiev|lviv|kharkiv|odesa|odessa|dnipro)\\b") to "UA",
+        Regex("\\b(moscow|saint petersburg|st\\.? petersburg|novosibirsk|kazan|yekaterinburg)\\b") to "RU",
+        Regex("\\b(taipei|kaohsiung|taichung|tainan|hsinchu|taoyuan|chang gung|academia sinica)\\b") to "TW",
+        Regex("\\b(kowloon|sha tin|shatin|cuhk|hku)\\b") to "HK",
+        Regex("\\b(beijing|shanghai|guangzhou|wuhan|shenzhen|nanjing|hangzhou|chengdu|xi'an|xian|tianjin|chongqing|harbin|changsha|jinan|qingdao|suzhou|fuzhou|xiamen|kunming|hefei|zhengzhou|shenyang|dalian|changchun|lanzhou|nanning|peking|tsinghua|fudan|zhejiang|sichuan|sun yat-sen|huazhong|shandong|jilin|nankai|peking union|chinese academy)\\b") to "CN",
+        Regex("\\b(tokyo|osaka|kyoto|nagasaki|nagoya|fukuoka|sapporo|sendai|hiroshima|kobe|yokohama|chiba|tsukuba|okayama|kumamoto|kanazawa|niigata|tohoku|keio|waseda|kyushu|hokkaido|juntendo|riken)\\b") to "JP",
+        Regex("\\b(seoul|busan|daegu|incheon|daejeon|gwangju|suwon|ulsan|yonsei|asan medical|samsung medical|severance hospital|kaist|sungkyunkwan|korea university|hanyang|kyungpook|chonnam|pusan)\\b") to "KR",
+        Regex("\\b(duke-nus|tan tock seng|national centre for infectious diseases|ncid)\\b") to "SG",
+        Regex("\\b(new delhi|delhi|mumbai|bengaluru|bangalore|chennai|vellore|hyderabad|kolkata|calcutta|pune|ahmedabad|chandigarh|lucknow|jaipur|kochi|thiruvananthapuram|manipal|puducherry|pondicherry|varanasi|patna|bhubaneswar|guwahati|nagpur|indore|aiims|pgimer|jipmer|icmr|christian medical college|tata memorial)\\b") to "IN",
+        Regex("\\b(são paulo|sao paulo|rio de janeiro|belo horizonte|porto alegre|curitiba|salvador|recife|fortaleza|brasília|brasilia|campinas|ribeirão preto|ribeirao preto|manaus|belém|belem|florianópolis|florianopolis|fiocruz|oswaldo cruz|butantan|unicamp|unifesp)\\b") to "BR",
+        Regex("\\b(buenos aires|rosario|mendoza|la plata)\\b") to "AR",
+        Regex("\\b(santiago|valparaíso|valparaiso|concepción|concepcion)\\b") to "CL",
+        Regex("\\b(bogota|bogotá|medellin|medellín|cali|barranquilla|cartagena)\\b") to "CO",
+        Regex("\\b(lima|arequipa|cusco|trujillo|cayetano heredia)\\b") to "PE",
+        Regex("\\b(cape town|johannesburg|pretoria|durban|stellenbosch|bloemfontein|pietermaritzburg|witwatersrand|wits|tygerberg|groote schuur|nicd|caprisa|ahri)\\b") to "ZA",
         Regex("\\b(lagos|ibadan|abuja)\\b") to "NG",
         Regex("\\b(nairobi|kilifi)\\b") to "KE",
         Regex("\\baddis ababa\\b") to "ET",
@@ -643,5 +646,25 @@ Regex("\\b(apia|salelologa|upolu|savaii|savai'i)\\b") to "WS"
             tldMap[emailDomain]?.let { return it }
         }
         return null
+    }
+
+    /**
+     * Resolves a country code from an existing/API [countryCode] and an optional [affiliation] string.
+     * - If [countryCode] is null/blank, falls back to [detectCountryCode] on [affiliation].
+     * - If [countryCode] is "GB" or "IL", refines to sub-nation / Holon when [affiliation] matches.
+     */
+    fun refineCountryCode(countryCode: String?, affiliation: String?): String? {
+        val normalized = countryCode?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
+        if (normalized == null) return detectCountryCode(affiliation)
+        if (affiliation.isNullOrBlank()) return normalized
+        val lower = affiliation.lowercase(Locale.US)
+        if (normalized == "GB") {
+            for ((subRegex, subCode) in ukSubNationCityMatchers) {
+                if (subRegex.containsMatchIn(lower)) return subCode
+            }
+        } else if (normalized == "IL" && ilHolonRegex.containsMatchIn(lower)) {
+            return "IL-HOL"
+        }
+        return normalized
     }
 }

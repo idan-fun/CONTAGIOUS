@@ -2,6 +2,7 @@ package com.contagious.app.data
 
 import com.contagious.app.model.Article
 import com.contagious.app.model.AuthorPaper
+import com.contagious.app.ui.components.CountryFlagColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit
 data class SemanticScholarAuthorResult(
     val name: String? = null,
     val affiliation: String? = null,
+    val countryCode: String? = null,
     val hIndex: Int? = null,
     val paperCount: Int? = null,
     val citationCount: Int? = null,
@@ -805,18 +807,27 @@ class AuthorMetricsClient(
             }
         }
 
-        // OpenAlex full abstracts (can upgrade empty descriptions or fallback excerpts/summaries)
+        // OpenAlex full abstracts, first-author affiliation, and country code
         missingFullForOpenAlex.forEach { (idx, doi) ->
             val found = openAlexMap[doi.lowercase()] ?: return@forEach
             val current = updated[idx]
             val nextDesc = if (!found.abstractText.isNullOrBlank() && !isFullAbstract(current.description)) {
                 found.abstractText
             } else current.description
-            val nextCountry = if (current.firstAuthorCountryCode.isNullOrBlank() && !found.countryCode.isNullOrBlank()) {
-                found.countryCode
-            } else current.firstAuthorCountryCode
-            if (nextDesc != current.description || nextCountry != current.firstAuthorCountryCode) {
-                updated[idx] = current.copy(description = nextDesc, firstAuthorCountryCode = nextCountry)
+            val nextAffiliation = current.firstAuthorAffiliation ?: found.affiliation
+            val nextCountry = CountryFlagColors.refineCountryCode(
+                countryCode = current.firstAuthorCountryCode ?: found.countryCode,
+                affiliation = nextAffiliation
+            )
+            if (nextDesc != current.description ||
+                nextCountry != current.firstAuthorCountryCode ||
+                nextAffiliation != current.firstAuthorAffiliation
+            ) {
+                updated[idx] = current.copy(
+                    description = nextDesc,
+                    firstAuthorCountryCode = nextCountry,
+                    firstAuthorAffiliation = nextAffiliation
+                )
             }
         }
 
@@ -994,9 +1005,15 @@ class AuthorMetricsClient(
                     ?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 val abstract = reconstructOpenAlexAbstract(work.abstractInvertedIndex)
                     .takeIf { it.isNotBlank() }
-                val country = (work.authorships.firstOrNull()?.countries?.firstOrNull() ?: work.authorships.firstOrNull()?.institutions?.firstOrNull { !it.countryCode.isNullOrBlank() }?.countryCode)?.trim()?.uppercase()?.takeIf { it.length == 2 }
-                if (abstract == null && country == null) return@mapNotNull null
-                doi to OpenAlexEnrichment(abstractText = abstract, countryCode = country)
+                val firstAuthorship = work.authorships.firstOrNull()
+                val affiliation = firstAuthorship?.institutions
+                    ?.firstNotNullOfOrNull { it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
+                val rawCountry = (firstAuthorship?.countries?.firstOrNull()
+                    ?: firstAuthorship?.institutions?.firstOrNull { !it.countryCode.isNullOrBlank() }?.countryCode)
+                    ?.trim()?.uppercase()?.takeIf { it.length == 2 }
+                val country = CountryFlagColors.refineCountryCode(rawCountry, affiliation)
+                if (abstract == null && country == null && affiliation == null) return@mapNotNull null
+                doi to OpenAlexEnrichment(abstractText = abstract, countryCode = country, affiliation = affiliation)
             }.toMap()
         }
     }
@@ -1089,9 +1106,14 @@ class AuthorMetricsClient(
             if (it.startsWith("http", ignoreCase = true)) it else "https://orcid.org/$it"
         }
 
+        val cleanedAffiliations = dto.affiliations.mapNotNull { it.trim().takeIf { a -> a.isNotEmpty() } }
+        val affiliation = cleanedAffiliations.firstOrNull()
+        val countryCode = cleanedAffiliations.firstNotNullOfOrNull { CountryFlagColors.detectCountryCode(it) }
+
         return SemanticScholarAuthorResult(
             name = dto.name?.trim()?.takeIf { it.isNotEmpty() },
-            affiliation = dto.affiliations.firstOrNull { it.isNotBlank() }?.trim(),
+            affiliation = affiliation,
+            countryCode = countryCode,
             hIndex = dto.hIndex,
             paperCount = dto.paperCount,
             citationCount = dto.citationCount,
@@ -1205,14 +1227,23 @@ class AuthorMetricsClient(
         val orcidUrl = rawOrcid?.let {
             if (it.startsWith("http", ignoreCase = true)) it else "https://orcid.org/$it"
         }
-        val affiliation = dto.lastKnownInstitutions
-            .firstNotNullOfOrNull { it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
+        val primaryInstitution = dto.lastKnownInstitutions
+            .firstOrNull { !it.displayName.isNullOrBlank() || !it.countryCode.isNullOrBlank() }
             ?: dto.affiliations
-                .firstNotNullOfOrNull { it.institution?.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
+                .mapNotNull { it.institution }
+                .firstOrNull { !it.displayName.isNullOrBlank() || !it.countryCode.isNullOrBlank() }
+        val affiliation = primaryInstitution?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+        val rawCountryCode = primaryInstitution?.countryCode?.trim()?.uppercase()?.takeIf { it.length == 2 }
+            ?: dto.lastKnownInstitutions
+                .firstNotNullOfOrNull { it.countryCode?.trim()?.uppercase()?.takeIf { c -> c.length == 2 } }
+            ?: dto.affiliations
+                .firstNotNullOfOrNull { it.institution?.countryCode?.trim()?.uppercase()?.takeIf { c -> c.length == 2 } }
+        val countryCode = CountryFlagColors.refineCountryCode(rawCountryCode, affiliation)
 
         return SemanticScholarAuthorResult(
             name = dto.displayName?.trim()?.takeIf { it.isNotEmpty() },
             affiliation = affiliation,
+            countryCode = countryCode,
             hIndex = dto.summaryStats?.hIndex,
             paperCount = dto.worksCount,
             citationCount = dto.citedByCount,
@@ -1338,7 +1369,8 @@ private data class OpenAlexAuthorAffiliationDto(
 
 private data class OpenAlexEnrichment(
     val abstractText: String? = null,
-    val countryCode: String? = null
+    val countryCode: String? = null,
+    val affiliation: String? = null
 )
 
 @Serializable
