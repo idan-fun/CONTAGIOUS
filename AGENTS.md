@@ -3,7 +3,7 @@
 Compact agent guide for `idan-fun/CONTAGIOUS` (Android Kotlin + Jetpack Compose scientific literature feed). Keep this file terse (<120 lines) and update it whenever a PR changes architecture, invariants, or workflows.
 
 ## Cost-Saving Rules
-- **Skip binaries & build artifacts**: Never inspect `docs/assets/banners/*.jpg` (141 files), `app/src/main/res/mipmap-*/*.png`, `*.ico`, `app/build/**`, or `.gradle/**` unless the task explicitly edits that asset.
+- **Skip binaries & build artifacts**: Never inspect `docs/assets/banners/*.jpg` (147 files), `app/src/main/res/mipmap-*/*.png`, `*.ico`, `app/build/**`, or `.gradle/**` unless the task explicitly edits that asset.
 - **Targeted reads only**: Several files exceed 1,000 lines (`docs/index.html`, `ContagiousFeedTest.kt`, `AuthorMetricsClient.kt`, `ConfigScreen.kt`, `FeedScreen.kt`, `ContagiousViewModel.kt`, `JournalLogoBadge.kt`, `InfectiousDiseasesConfig.kt`, `EuropePmcClient.kt`). Always locate symbols with `rg -n` and read narrow line ranges (`StartLine`/`EndLine`).
 - **Don't touch auto-managed release fields**: Never bump `versionCode`/`versionName` in `app/build.gradle.kts` or release links in `docs/index.html` manually — `.github/workflows/build-apk-and-pages.yml` auto-bumps, builds, publishes GitHub Releases, and commits back to `main`.
 - **Minimal-diff UI edits**: For small UI/layout tweaks, prefer the simplest Compose change (spacing, padding, `Row`/weights) over custom `Layout`s, and avoid exploratory reads of unrelated files.
