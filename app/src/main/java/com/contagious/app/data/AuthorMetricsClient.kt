@@ -68,6 +68,7 @@ class AuthorMetricsClient(
         private const val CROSSREF_BATCH_SIZE = 25
         private const val PUBMED_BATCH_SIZE = 50
         private const val OPENALEX_BATCH_SIZE = 40
+        private const val OPENALEX_AUTHORS_BATCH_SIZE = 50
         private const val EPMC_FULLTEXT_MAX_LOOKUPS = 40
         private const val EPMC_FULLTEXT_CONCURRENCY = 5
         private const val RSS_FETCH_CONCURRENCY = 6
@@ -831,6 +832,35 @@ class AuthorMetricsClient(
             }
         }
 
+        // Batched OpenAlex /authors fallback when paper-level affiliation/country is still missing
+        val missingCountryAuthors = missingFullForOpenAlex.mapNotNull { (idx, doi) ->
+            if (!updated[idx].firstAuthorCountryCode.isNullOrBlank()) return@mapNotNull null
+            val authorId = openAlexMap[doi.lowercase()]?.firstAuthorId ?: return@mapNotNull null
+            idx to authorId
+        }
+        if (missingCountryAuthors.isNotEmpty()) {
+            val authorInstitutions = fetchOpenAlexAuthorInstitutionsBatch(
+                missingCountryAuthors.map { it.second }
+            )
+            missingCountryAuthors.forEach { (idx, authorId) ->
+                val (authorAff, authorCountry) = authorInstitutions[authorId] ?: return@forEach
+                val current = updated[idx]
+                val nextAffiliation = current.firstAuthorAffiliation?.takeIf { it.isNotBlank() } ?: authorAff
+                val nextCountry = CountryFlagColors.refineCountryCode(
+                    countryCode = authorCountry,
+                    affiliation = nextAffiliation
+                )
+                if (nextCountry != current.firstAuthorCountryCode ||
+                    nextAffiliation != current.firstAuthorAffiliation
+                ) {
+                    updated[idx] = current.copy(
+                        firstAuthorCountryCode = nextCountry,
+                        firstAuthorAffiliation = nextAffiliation
+                    )
+                }
+            }
+        }
+
         // Semantic Scholar TLDR fallback if still empty
         tldrByIndex.forEach { (idx, tldr) ->
             if (isPlaceholderDescription(updated[idx].description)) {
@@ -1006,15 +1036,66 @@ class AuthorMetricsClient(
                 val abstract = reconstructOpenAlexAbstract(work.abstractInvertedIndex)
                     .takeIf { it.isNotBlank() }
                 val firstAuthorship = work.authorships.firstOrNull()
+                val firstAuthorId = firstAuthorship?.author?.id
+                    ?.substringAfterLast('/')
+                    ?.trim()
+                    ?.takeIf { it.startsWith("A") }
                 val affiliation = firstAuthorship?.institutions
                     ?.firstNotNullOfOrNull { it.displayName?.trim()?.takeIf { name -> name.isNotEmpty() } }
                 val rawCountry = (firstAuthorship?.countries?.firstOrNull()
                     ?: firstAuthorship?.institutions?.firstOrNull { !it.countryCode.isNullOrBlank() }?.countryCode)
                     ?.trim()?.uppercase()?.takeIf { it.length == 2 }
                 val country = CountryFlagColors.refineCountryCode(rawCountry, affiliation)
-                if (abstract == null && country == null && affiliation == null) return@mapNotNull null
-                doi to OpenAlexEnrichment(abstractText = abstract, countryCode = country, affiliation = affiliation)
+                if (abstract == null && country == null && affiliation == null && firstAuthorId == null) {
+                    return@mapNotNull null
+                }
+                doi to OpenAlexEnrichment(
+                    abstractText = abstract,
+                    countryCode = country,
+                    affiliation = affiliation,
+                    firstAuthorId = firstAuthorId
+                )
             }.toMap()
+        }
+    }
+
+    private fun fetchOpenAlexAuthorInstitutionsBatch(
+        authorIds: List<String>
+    ): Map<String, Pair<String?, String?>> {
+        val uniqueIds = authorIds
+            .mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }
+            .distinct()
+        if (uniqueIds.isEmpty()) return emptyMap()
+        return buildMap {
+            uniqueIds.chunked(OPENALEX_AUTHORS_BATCH_SIZE).forEach { chunk ->
+                runCatching {
+                    val url = openAlexAuthorsBaseUrl.trimEnd('/').toHttpUrl().newBuilder()
+                        .addQueryParameter("filter", "ids.openalex:${chunk.joinToString("|")}")
+                        .addQueryParameter("select", "id,last_known_institutions,affiliations")
+                        .addQueryParameter("per-page", OPENALEX_AUTHORS_BATCH_SIZE.toString())
+                        .build()
+                    val request = Request.Builder()
+                        .url(url)
+                        .get()
+                        .header("Accept", "application/json")
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    httpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw IllegalStateException("OpenAlex authors HTTP ${response.code}")
+                        }
+                        val body = response.body?.string().orEmpty()
+                        if (body.isBlank()) return@use
+                        json.decodeFromString<OpenAlexAuthorsResponse>(body).results.forEach { dto ->
+                            val shortId = dto.id
+                                ?.substringAfterLast('/')
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() } ?: return@forEach
+                            put(shortId, extractInstitutionAndCountry(dto))
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1368,6 +1449,11 @@ private data class OpenAlexSummaryStatsDto(
 )
 
 @Serializable
+private data class OpenAlexAuthorsResponse(
+    val results: List<OpenAlexAuthorDto> = emptyList()
+)
+
+@Serializable
 private data class OpenAlexAuthorAffiliationDto(
     val institution: OpenAlexInstitutionDto? = null
 )
@@ -1375,7 +1461,8 @@ private data class OpenAlexAuthorAffiliationDto(
 private data class OpenAlexEnrichment(
     val abstractText: String? = null,
     val countryCode: String? = null,
-    val affiliation: String? = null
+    val affiliation: String? = null,
+    val firstAuthorId: String? = null
 )
 
 @Serializable
