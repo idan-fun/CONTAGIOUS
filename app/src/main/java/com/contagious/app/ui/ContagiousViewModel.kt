@@ -16,6 +16,7 @@ import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.model.ThemeMode
 import com.contagious.app.ui.components.CountryFlagColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +86,7 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var enrichSearchJob: Job? = null
     private var citationsJob: Job? = null
     private var authorProfileJob: Job? = null
+    private var countryCacheSaveJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
     private val sessionCountryPrefetchedIds = mutableSetOf<String>()
     private val countryPrefetchSemaphore = Semaphore(2)
@@ -367,9 +369,47 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                     authorMetricsClient.resolveFirstAuthorCountries(candidates)
                 }.getOrDefault(emptyList())
                 if (resolved.isNotEmpty()) {
-                    publishEnrichedSnapshot(resolved, persistCache = true)
+                    applyPrefetchedCountries(resolved)
                 }
             }
+        }
+    }
+
+    private fun applyPrefetchedCountries(resolved: List<Article>) {
+        val byId = resolved.associateBy { it.id }
+        var rawChanged = false
+        val nextRaw = _rawArticles.value.map { existing ->
+            val update = byId[existing.id] ?: return@map existing
+            val nextAff = existing.firstAuthorAffiliation ?: update.firstAuthorAffiliation
+            val nextCc = existing.firstAuthorCountryCode ?: update.firstAuthorCountryCode
+            if (nextAff != existing.firstAuthorAffiliation || nextCc != existing.firstAuthorCountryCode) {
+                rawChanged = true
+                existing.copy(firstAuthorAffiliation = nextAff, firstAuthorCountryCode = nextCc)
+            } else {
+                existing
+            }
+        }
+        if (!rawChanged) return
+        _rawArticles.value = nextRaw
+        _uiState.update { state ->
+            var visibleChanged = false
+            val nextVisible = state.visibleArticles.map { existing ->
+                val update = byId[existing.id] ?: return@map existing
+                val nextAff = existing.firstAuthorAffiliation ?: update.firstAuthorAffiliation
+                val nextCc = existing.firstAuthorCountryCode ?: update.firstAuthorCountryCode
+                if (nextAff != existing.firstAuthorAffiliation || nextCc != existing.firstAuthorCountryCode) {
+                    visibleChanged = true
+                    existing.copy(firstAuthorAffiliation = nextAff, firstAuthorCountryCode = nextCc)
+                } else {
+                    existing
+                }
+            }
+            if (visibleChanged) state.copy(visibleArticles = nextVisible) else state
+        }
+        countryCacheSaveJob?.cancel()
+        countryCacheSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(2_000L)
+            prefs.saveCachedArticles(_rawArticles.value)
         }
     }
 

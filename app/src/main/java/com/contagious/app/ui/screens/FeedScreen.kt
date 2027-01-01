@@ -72,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,8 @@ import com.contagious.app.ui.components.SwipeableArticleCard
 import com.contagious.app.ui.components.evidenceBadgeColors
 import com.contagious.app.ui.theme.ContagiousColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -284,26 +287,28 @@ fun FeedScreen(
         delay(180L)
         activeBannerCountry = viewedArticleCountry
     }
-    val currentAnchorArticleIndex by remember(
-        uiState.visibleArticles.size,
-        uiState.previouslyShownDividerIndex,
-        listState
-    ) {
-        derivedStateOf {
+    val latestVisibleArticles by rememberUpdatedState(uiState.visibleArticles)
+    val latestDividerIndex by rememberUpdatedState(uiState.previouslyShownDividerIndex)
+    val latestOnPrefetchCountries by rememberUpdatedState(onPrefetchCountries)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val articles = latestVisibleArticles
+            if (articles.isEmpty()) return@snapshotFlow null
             val rawArticleIndex = (listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0)
-            val dividerIdx = uiState.previouslyShownDividerIndex
-            when {
+            val dividerIdx = latestDividerIndex
+            val anchorIndex = when {
                 dividerIdx == null -> rawArticleIndex
                 rawArticleIndex < dividerIdx -> rawArticleIndex
                 else -> (rawArticleIndex - 1).coerceAtLeast(0)
-            }.coerceAtMost((uiState.visibleArticles.size - 1).coerceAtLeast(0))
+            }.coerceAtMost(articles.lastIndex)
+            Triple(listState.isScrollInProgress, anchorIndex, articles[anchorIndex].id)
         }
-    }
-    val anchorArticleId = uiState.visibleArticles.getOrNull(currentAnchorArticleIndex)?.id
-    LaunchedEffect(currentAnchorArticleIndex, uiState.visibleArticles.size, anchorArticleId) {
-        if (uiState.visibleArticles.isEmpty()) return@LaunchedEffect
-        delay(180L)
-        onPrefetchCountries(currentAnchorArticleIndex)
+            .distinctUntilChanged()
+            .collectLatest { state ->
+                if (state == null || state.first) return@collectLatest
+                delay(350L)
+                latestOnPrefetchCountries(state.second)
+            }
     }
 
     LaunchedEffect(listState.isScrollInProgress, lastScrollInteractionId, activeBannerCountry) {
