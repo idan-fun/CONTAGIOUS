@@ -187,7 +187,13 @@ object CountryFlagColors {
 "LT" to FlagPalette(listOf(Color(0xFFFDB913), Color(0xFF006A44), Color(0xFFC1272D))),
 "LU" to FlagPalette(listOf(Color(0xFFEA141D), Color(0xFFF5F5F5), Color(0xFF51ADDA))),
 "LV" to FlagPalette(listOf(Color(0xFF9E3039), Color(0xFFF5F5F5), Color(0xFF7D232B))),
-"MD" to FlagPalette(listOf(Color(0xFF0046AE), Color(0xFFFFD200), Color(0xFFCC092F)))
+"MD" to FlagPalette(listOf(Color(0xFF0046AE), Color(0xFFFFD200), Color(0xFFCC092F))),
+"ME" to FlagPalette(listOf(Color(0xFFC40308), Color(0xFFD4AF37), Color(0xFF990206))),
+"MK" to FlagPalette(listOf(Color(0xFFD20000), Color(0xFFFFE600), Color(0xFFA80000))),
+"MT" to FlagPalette(listOf(Color(0xFFFFFFFF), Color(0xFFCF142B), Color(0xFFD4D4D4))),
+"BI" to FlagPalette(listOf(Color(0xFFCE1126), Color(0xFF1EB53A), Color(0xFFF5F5F5))),
+"BJ" to FlagPalette(listOf(Color(0xFF008751), Color(0xFFFCD116), Color(0xFFE8112D))),
+"CF" to FlagPalette(listOf(Color(0xFF003082), Color(0xFFD21034), Color(0xFFFFCE00)))
     )
 
     // Pass 1: Explicit country & territory names (with negative lookbehinds for well-known false positives)
@@ -331,13 +337,19 @@ Regex("\\balbania\\b") to "AL",
 Regex("\\barmenia\\b") to "AM",
 Regex("\\bazerbaijan\\b") to "AZ",
 Regex("\\bbosnia\\b") to "BA",
-Regex("\\bgeorgia\\b(?!\\s+(tech|state|university|southern|regents|dept))") to "GE",
+Regex("(?<!university of )(?<!atlanta, )(?<!athens, )(?<!augusta, )\\bgeorgia\\b(?!\\s*,?\\s*(usa|u\\.s\\.|united states|ga\\b|tech|state|university|southern|regents|dept))") to "GE",
 Regex("\\bbelarus\\b") to "BY",
 Regex("\\bestonia\\b") to "EE",
 Regex("\\blithuania\\b") to "LT",
 Regex("\\bluxembourg\\b") to "LU",
 Regex("\\blatvia\\b") to "LV",
-Regex("\\bmoldova\\b") to "MD"
+Regex("\\bmoldova\\b") to "MD",
+Regex("\\bmontenegro\\b") to "ME",
+Regex("\\b(north macedonia|macedonia)\\b") to "MK",
+Regex("\\bmalta\\b") to "MT",
+Regex("\\bburundi\\b") to "BI",
+Regex("\\bbenin\\b") to "BJ",
+Regex("\\bcentral african republic\\b") to "CF"
     )
 
     // Refines an explicit UK match (GB) to a constituent nation when a Scottish/Welsh/NI city appears
@@ -499,7 +511,13 @@ Regex("\\b(tallinn|tartu|narva|parnu|pärnu)\\b") to "EE",
 Regex("\\b(vilnius|kaunas|klaipeda|klaipėda|siauliai|trakai)\\b") to "LT",
 Regex("\\b(esch-sur-alzette|differdange|dudelange|kirchberg)\\b") to "LU",
 Regex("\\b(riga|daugavpils|liepaja|liepāja|jelgava|jurmala)\\b") to "LV",
-Regex("\\b(chisinau|chișinău|tiraspol|balti|bălți|cahul)\\b") to "MD"
+Regex("\\b(chisinau|chișinău|tiraspol|balti|bălți|cahul)\\b") to "MD",
+Regex("\\b(podgorica|kotor|niksic|nikšić|budva|herceg novi)\\b") to "ME",
+Regex("\\b(skopje|ohrid|bitola|tetovo|prilep)\\b") to "MK",
+Regex("\\b(valletta|msida|sliema|birkirkara|mdina)\\b") to "MT",
+Regex("\\b(bujumbura|gitega|ngozi)\\b") to "BI",
+Regex("\\b(cotonou|porto-novo|abomey-calavi|parakou)\\b") to "BJ",
+Regex("\\b(bangui|bimbo|berberati)\\b") to "CF"
     )
 
     private val tldMap: Map<String, String> = mapOf(
@@ -509,7 +527,7 @@ Regex("\\b(chisinau|chișinău|tiraspol|balti|bălți|cahul)\\b") to "MD"
         ".ie" to "IE", ".pt" to "PT", ".gr" to "GR", ".ca" to "CA", ".au" to "AU",
         ".nz" to "NZ", ".cn" to "CN", ".jp" to "JP", ".kr" to "KR", ".sg" to "SG",
         ".in" to "IN", ".br" to "BR", ".mx" to "MX", ".ar" to "AR", ".za" to "ZA",
-        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR", ".ps" to "PS", ".sn" to "SN", ".kh" to "KH", ".np" to "NP", ".mw" to "MW", ".mz" to "MZ", ".gm" to "GM", ".zm" to "ZM", ".zw" to "ZW", ".lk" to "LK", ".cm" to "CM", ".ci" to "CI", ".ml" to "ML", ".gn" to "GN", ".sl" to "SL", ".bw" to "BW", ".cu" to "CU", ".pa" to "PA", ".cr" to "CR", ".ht" to "HT", ".do" to "DO", ".bo" to "BO", ".jo" to "JO", ".la" to "LA", ".uz" to "UZ", ".is" to "IS", ".bg" to "BG", ".rs" to "RS", ".ga" to "GA", ".mm" to "MM", ".dz" to "DZ", ".qa" to "QA", ".ve" to "VE", ".pg" to "PG", ".fj" to "FJ", ".uy" to "UY", ".py" to "PY", ".gt" to "GT", ".hn" to "HN", ".jm" to "JM", ".ao" to "AO", ".na" to "NA", ".sd" to "SD", ".iq" to "IQ", ".kw" to "KW", ".cy" to "CY", ".bh" to "BH", ".ly" to "LY", ".sy" to "SY", ".ye" to "YE", ".af" to "AF", ".mn" to "MN", ".bt" to "BT", ".bn" to "BN", ".kg" to "KG", ".mv" to "MV", ".tj" to "TJ", ".tl" to "TL", ".tm" to "TM", ".al" to "AL", ".am" to "AM", ".az" to "AZ", ".ba" to "BA", ".ge" to "GE", ".by" to "BY", ".ee" to "EE", ".lt" to "LT", ".lu" to "LU", ".lv" to "LV", ".md" to "MD"
+        ".tr" to "TR", ".sa" to "SA", ".tw" to "TW", ".hk" to "HK", ".th" to "TH", ".cd" to "CD", ".ug" to "UG", ".kz" to "KZ", ".mg" to "MG", ".tn" to "TN", ".lb" to "LB", ".tz" to "TZ", ".om" to "OM", ".cg" to "CG", ".rw" to "RW", ".bf" to "BF", ".ec" to "EC", ".sk" to "SK", ".si" to "SI", ".hr" to "HR", ".ps" to "PS", ".sn" to "SN", ".kh" to "KH", ".np" to "NP", ".mw" to "MW", ".mz" to "MZ", ".gm" to "GM", ".zm" to "ZM", ".zw" to "ZW", ".lk" to "LK", ".cm" to "CM", ".ci" to "CI", ".ml" to "ML", ".gn" to "GN", ".sl" to "SL", ".bw" to "BW", ".cu" to "CU", ".pa" to "PA", ".cr" to "CR", ".ht" to "HT", ".do" to "DO", ".bo" to "BO", ".jo" to "JO", ".la" to "LA", ".uz" to "UZ", ".is" to "IS", ".bg" to "BG", ".rs" to "RS", ".ga" to "GA", ".mm" to "MM", ".dz" to "DZ", ".qa" to "QA", ".ve" to "VE", ".pg" to "PG", ".fj" to "FJ", ".uy" to "UY", ".py" to "PY", ".gt" to "GT", ".hn" to "HN", ".jm" to "JM", ".ao" to "AO", ".na" to "NA", ".sd" to "SD", ".iq" to "IQ", ".kw" to "KW", ".cy" to "CY", ".bh" to "BH", ".ly" to "LY", ".sy" to "SY", ".ye" to "YE", ".af" to "AF", ".mn" to "MN", ".bt" to "BT", ".bn" to "BN", ".kg" to "KG", ".mv" to "MV", ".tj" to "TJ", ".tl" to "TL", ".tm" to "TM", ".al" to "AL", ".am" to "AM", ".az" to "AZ", ".ba" to "BA", ".ge" to "GE", ".by" to "BY", ".ee" to "EE", ".lt" to "LT", ".lu" to "LU", ".lv" to "LV", ".md" to "MD", ".me" to "ME", ".mk" to "MK", ".mt" to "MT", ".bi" to "BI", ".bj" to "BJ", ".cf" to "CF"
     )
 
     fun paletteFor(countryCode: String?): FlagPalette? {
