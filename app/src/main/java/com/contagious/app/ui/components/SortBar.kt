@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.contagious.app.model.AiPickFilter
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.theme.ContagiousColors
 
@@ -95,6 +97,83 @@ fun SortBar(
                         text = label,
                         color = if (isSelected) ContagiousColors.OnEmerald else ContagiousColors.TextSecondary,
                         fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact segmented filter bar for AI Picks (All · AI Picks · Breakthrough),
+ * shared by FeedScreen and SavedScreen when AI Picks are enabled.
+ */
+@Composable
+fun AiPickFilterBar(
+    selectedFilter: AiPickFilter,
+    onSelectFilter: (AiPickFilter) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AiPickFilter.entries.forEach { filter ->
+            val isSelected = selectedFilter == filter
+            val selectedBg = when (filter) {
+                AiPickFilter.ALL -> ContagiousColors.SurfaceElevated
+                AiPickFilter.AI_PICKS -> ContagiousColors.SkyContainer
+                AiPickFilter.BREAKTHROUGH_ONLY -> ContagiousColors.EmeraldContainer
+            }
+            val selectedFg = when (filter) {
+                AiPickFilter.ALL -> ContagiousColors.TextPrimary
+                AiPickFilter.AI_PICKS -> ContagiousColors.Sky
+                AiPickFilter.BREAKTHROUGH_ONLY -> ContagiousColors.Emerald
+            }
+            val selectedBorder = when (filter) {
+                AiPickFilter.ALL -> ContagiousColors.TextMuted.copy(alpha = 0.6f)
+                AiPickFilter.AI_PICKS -> ContagiousColors.Sky.copy(alpha = 0.7f)
+                AiPickFilter.BREAKTHROUGH_ONLY -> ContagiousColors.Emerald.copy(alpha = 0.75f)
+            }
+            Surface(
+                color = if (isSelected) selectedBg else ContagiousColors.Surface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = if (isSelected) 1.25.dp else 1.dp,
+                    color = if (isSelected) selectedBorder else ContagiousColors.SurfaceBorder
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .semantics {
+                        selected = isSelected
+                        contentDescription = "Filter by ${filter.label}"
+                    }
+                    .clickable(role = Role.Tab) { onSelectFilter(filter) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (filter != AiPickFilter.ALL) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (isSelected) selectedFg else ContagiousColors.TextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = filter.label,
+                        color = if (isSelected) selectedFg else ContagiousColors.TextSecondary,
+                        fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -51,6 +52,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +74,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -88,10 +91,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.contagious.app.R
+import com.contagious.app.model.AiPickFilter
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.ThemeMode
 import com.contagious.app.ui.ContagiousUiState
+import com.contagious.app.ui.components.AiPickFilterBar
 import com.contagious.app.ui.components.JournalLogoBadge
 import com.contagious.app.ui.components.buildFormattedAbstract
 import com.contagious.app.ui.theme.ContagiousColors
@@ -152,6 +157,10 @@ fun ConfigScreen(
     onSetFontScale: (Float) -> Unit,
     onSetOnlyWithAbstract: (Boolean) -> Unit,
     onSetHideLettersAndEditorials: (Boolean) -> Unit = {},
+    onSetAiPicksEnabled: (Boolean) -> Unit = {},
+    onSetShowAiPickBadges: (Boolean) -> Unit = {},
+    onSetAiPickFilter: (AiPickFilter) -> Unit = {},
+    onRefreshAiPicks: () -> Unit = {},
     onSetThemeMode: (ThemeMode) -> Unit,
     onRestoreRemoved: () -> Unit,
     onApplyAndBack: () -> Unit,
@@ -512,6 +521,166 @@ fun ConfigScreen(
                                 uncheckedBorderColor = ContagiousColors.SurfaceBorder
                             )
                         )
+                    }
+                }
+            }
+
+            // 3b. AI Picks
+            item(key = "ai_picks") {
+                SectionCard(
+                    title = "AI Picks",
+                    subtitle = "Highlight breakthrough and watchlist papers from the rolling 12-month triage index"
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = config.aiPicksEnabled,
+                                role = Role.Switch,
+                                onValueChange = onSetAiPicksEnabled
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Enable AI Picks",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Fetches triage scores and shows the AI Picks filter bar",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = config.aiPicksEnabled,
+                            onCheckedChange = null,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ContagiousColors.OnEmerald,
+                                checkedTrackColor = ContagiousColors.Emerald,
+                                uncheckedThumbColor = ContagiousColors.TextMuted,
+                                uncheckedTrackColor = ContagiousColors.SurfaceElevated,
+                                uncheckedBorderColor = ContagiousColors.SurfaceBorder
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (config.aiPicksEnabled) 1f else 0.45f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = config.showAiPickBadges,
+                                enabled = config.aiPicksEnabled,
+                                role = Role.Switch,
+                                onValueChange = onSetShowAiPickBadges
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show AI Pick badges on cards",
+                                color = ContagiousColors.TextPrimary,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Display tappable Breakthrough & Watchlist score pills",
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = config.showAiPickBadges,
+                            onCheckedChange = null,
+                            enabled = config.aiPicksEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ContagiousColors.OnEmerald,
+                                checkedTrackColor = ContagiousColors.Emerald,
+                                uncheckedThumbColor = ContagiousColors.TextMuted,
+                                uncheckedTrackColor = ContagiousColors.SurfaceElevated,
+                                uncheckedBorderColor = ContagiousColors.SurfaceBorder
+                            )
+                        )
+                    }
+
+                    if (config.aiPicksEnabled) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Default AI Picks filter",
+                            color = ContagiousColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AiPickFilterBar(
+                            selectedFilter = config.aiPickFilter,
+                            onSelectFilter = onSetAiPickFilter
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val updatedDate = uiState.aiPicksUpdatedAt
+                                ?.substringBefore('T')
+                                ?.takeIf { it.isNotBlank() }
+                            val statusText = when {
+                                uiState.isRefreshingAiPicks && uiState.aiPicksCount == 0 -> "Loading AI Picks…"
+                                uiState.aiPicksCount > 0 && updatedDate != null ->
+                                    "${uiState.aiPicksCount} picks loaded · Updated $updatedDate"
+                                uiState.aiPicksCount > 0 ->
+                                    "${uiState.aiPicksCount} picks loaded"
+                                else -> "No AI Picks loaded yet"
+                            }
+                            Text(
+                                text = statusText,
+                                color = ContagiousColors.TextMuted,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            OutlinedButton(
+                                onClick = onRefreshAiPicks,
+                                enabled = !uiState.isRefreshingAiPicks,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                if (uiState.isRefreshingAiPicks) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = ContagiousColors.Emerald
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Refresh AI Picks",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }

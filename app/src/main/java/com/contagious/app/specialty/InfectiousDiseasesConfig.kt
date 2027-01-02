@@ -38,6 +38,8 @@ object InfectiousDiseasesConfig : SpecialtyConfig {
         "https://idan-fun.github.io/CONTAGIOUS/assets/banners",
         "https://raw.githubusercontent.com/idan-fun/CONTAGIOUS/main/docs/assets/banners"
     )
+    override val aiPicksUrl: String =
+        "https://raw.githubusercontent.com/idan-fun/CONTAGIOUS/main/data/ai-picks/ai-picks-rolling-12m.json"
 
     override val fallbackCategoryId: String = "epidemiology"
 

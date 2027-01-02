@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChevronRight
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.contagious.app.model.AiPickEntry
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
@@ -138,6 +140,9 @@ fun SwipeableArticleCard(
     highlightSearchQuery: String = "",
     savedNote: String? = null,
     onEditNote: ((Article) -> Unit)? = null,
+    aiPick: AiPickEntry? = null,
+    showAiPickBadge: Boolean = true,
+    onAiPickClick: (Article, AiPickEntry) -> Unit = { _, _ -> },
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     modifier: Modifier = Modifier
 ) {
@@ -316,6 +321,9 @@ fun SwipeableArticleCard(
             highlightSearchQuery = highlightSearchQuery,
             savedNote = savedNote,
             onEditNote = onEditNote,
+            aiPick = aiPick,
+            showAiPickBadge = showAiPickBadge,
+            onAiPickClick = onAiPickClick,
             fontScale = fontScale
         )
     }
@@ -343,6 +351,9 @@ fun ArticleCard(
     highlightSearchQuery: String = "",
     savedNote: String? = null,
     onEditNote: ((Article) -> Unit)? = null,
+    aiPick: AiPickEntry? = null,
+    showAiPickBadge: Boolean = true,
+    onAiPickClick: (Article, AiPickEntry) -> Unit = { _, _ -> },
     fontScale: Float = FeedConfig.DEFAULT_FONT_SCALE,
     modifier: Modifier = Modifier
 ) {
@@ -612,6 +623,54 @@ fun ArticleCard(
                                 color = ContagiousColors.TeaGold,
                                 fontSize = (11.5f * fontScale).sp,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                if (showAiPickBadge && aiPick != null) {
+                    val pillBg = if (aiPick.isBreakthrough) {
+                        ContagiousColors.EmeraldContainer
+                    } else {
+                        ContagiousColors.SkyContainer
+                    }
+                    val pillFg = if (aiPick.isBreakthrough) {
+                        ContagiousColors.Emerald
+                    } else {
+                        ContagiousColors.Sky
+                    }
+                    val pillLabel = "${aiPick.tierLabel} · ${aiPick.score}"
+                    Surface(
+                        color = pillBg,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, pillFg.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .semantics {
+                                contentDescription = "AI Pick: ${aiPick.tierLabel}, score ${aiPick.score} out of 100. Tap for details."
+                            }
+                            .clickable(role = Role.Button) {
+                                onAiPickClick(article, aiPick)
+                            }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = pillLabel,
+                                color = pillFg,
+                                fontSize = (11.5f * fontScale).sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

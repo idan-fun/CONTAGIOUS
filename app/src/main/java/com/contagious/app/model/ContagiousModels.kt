@@ -1,8 +1,10 @@
 package com.contagious.app.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 const val BUY_ME_A_TEA_URL = "https://paypal.me/IdanDrinksTea"
 
@@ -17,6 +19,12 @@ enum class ThemeMode(val label: String) {
     SYSTEM("System"),
     DARK("Dark"),
     LIGHT("Light")
+}
+
+enum class AiPickFilter(val label: String) {
+    ALL("All"),
+    AI_PICKS("AI Picks"),
+    BREAKTHROUGH_ONLY("Breakthrough")
 }
 
 data class DiseaseCategory(
@@ -108,6 +116,115 @@ data class AuthorProfile(
     val isNameSearchFallback: Boolean = false
 )
 
+@Serializable
+data class AiPickWindow(
+    val from: String = "",
+    val to: String = ""
+)
+
+@Serializable
+data class AiPickEntry(
+    val tier: String = "watchlist",
+    val score: Int = 0,
+    @SerialName("primary_domain") val primaryDomain: String = "",
+    @SerialName("is_negative_or_deescalation") val isNegativeOrDeescalation: Boolean = false,
+    @SerialName("cap_applied") val capApplied: String? = null,
+    @SerialName("evidence_basis") val evidenceBasis: String = "abstract_only",
+    @SerialName("short_reason") val shortReason: String = "",
+    @SerialName("evidence_caveat") val evidenceCaveat: String = "None noted.",
+    val confidence: String = "medium",
+    @SerialName("scored_at") val scoredAt: String = ""
+) {
+    val isBreakthrough: Boolean
+        get() = tier.equals("breakthrough", ignoreCase = true)
+
+    val tierLabel: String
+        get() = if (isBreakthrough) "Breakthrough" else "Watchlist"
+
+    val primaryDomainLabel: String
+        get() = when (primaryDomain.trim().lowercase(Locale.US)) {
+            "paradigm_shift" -> "Paradigm Shift"
+            "novel_therapeutic" -> "Novel Therapeutic"
+            "workflow_diagnostic" -> "Workflow & Diagnostic"
+            "vaccine_public_health" -> "Vaccine & Public Health"
+            "" -> "General"
+            else -> primaryDomain.replace('_', ' ')
+                .split(' ')
+                .filter { it.isNotBlank() }
+                .joinToString(" ") { word ->
+                    word.replaceFirstChar { ch ->
+                        if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+                    }
+                }
+        }
+
+    val capAppliedLabel: String?
+        get() = when (val cap = capApplied?.trim()?.lowercase(Locale.US)) {
+            null, "" -> null
+            "preprint_cap" -> "Preprint cap (max 79)"
+            "early_phase_cap" -> "Early-phase cap (max 79)"
+            "preclinical_cap" -> "Preclinical cap (max 79)"
+            else -> cap.replace('_', ' ').replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+            }
+        }
+
+    val evidenceBasisLabel: String
+        get() = when (evidenceBasis.trim().lowercase(Locale.US)) {
+            "full_text" -> "Full text"
+            "abstract_only" -> "Abstract only"
+            "metadata_only" -> "Metadata only"
+            "" -> "Abstract only"
+            else -> evidenceBasis.replace('_', ' ').replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+            }
+        }
+
+    val confidenceLabel: String
+        get() = when (confidence.trim().lowercase(Locale.US)) {
+            "high" -> "High"
+            "medium" -> "Medium"
+            "low" -> "Low"
+            "" -> "Medium"
+            else -> confidence.replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString()
+            }
+        }
+}
+
+@Serializable
+data class AiPicksEnvelope(
+    @SerialName("schema_version") val schemaVersion: Int = 1,
+    @SerialName("rubric_version") val rubricVersion: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
+    val window: AiPickWindow = AiPickWindow(),
+    val picks: Map<String, AiPickEntry> = emptyMap()
+)
+
+object AiPicksMatcher {
+    private val DOI_PREFIX_REGEX = Regex("^https?://(?:dx\\.)?doi\\.org/", RegexOption.IGNORE_CASE)
+
+    /**
+     * Exact O(1) lookup of an [Article] in the normalized AI Picks map.
+     * Checks `"PMID:<digits>"` first, then falls back to lowercased `"DOI:<doi>"`.
+     */
+    fun resolvePick(article: Article, picks: Map<String, AiPickEntry>): AiPickEntry? {
+        if (picks.isEmpty()) return null
+        val pmid = article.pmid?.trim()?.takeIf { it.isNotEmpty() }
+        if (pmid != null) {
+            picks["PMID:$pmid"]?.let { return it }
+        }
+        val rawDoi = article.doi?.trim()?.takeIf { it.isNotEmpty() }
+        if (rawDoi != null) {
+            val normalizedDoi = DOI_PREFIX_REGEX.replace(rawDoi, "").trim().lowercase(Locale.US)
+            if (normalizedDoi.isNotEmpty()) {
+                picks["DOI:$normalizedDoi"]?.let { return it }
+            }
+        }
+        return null
+    }
+}
+
 data class FeedConfig(
     val selectedCategoryIds: Set<String> = ContagiousCatalog.defaultCategoryIds,
     val selectedJournalIds: Set<String> = ContagiousCatalog.defaultJournalIds,
@@ -121,7 +238,10 @@ data class FeedConfig(
     val hideLettersAndEditorials: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val watchlistKeywords: List<String> = emptyList(),
-    val watchlistNotificationsEnabled: Boolean = false
+    val watchlistNotificationsEnabled: Boolean = false,
+    val aiPicksEnabled: Boolean = true,
+    val showAiPickBadges: Boolean = true,
+    val aiPickFilter: AiPickFilter = AiPickFilter.ALL
 ) {
     companion object {
         const val DEFAULT_MAX_DAYS = 30
@@ -280,10 +400,35 @@ object ContagiousCatalog {
 
 object FeedEngine {
 
+    fun matchesAiPickFilter(
+        article: Article,
+        aiPicks: Map<String, AiPickEntry>,
+        filter: AiPickFilter,
+        aiPicksEnabled: Boolean = true
+    ): Boolean {
+        if (!aiPicksEnabled || filter == AiPickFilter.ALL) return true
+        val pick = AiPicksMatcher.resolvePick(article, aiPicks) ?: return false
+        return when (filter) {
+            AiPickFilter.ALL -> true
+            AiPickFilter.AI_PICKS -> true
+            AiPickFilter.BREAKTHROUGH_ONLY -> pick.isBreakthrough
+        }
+    }
+
+    fun filterByAiPick(
+        articles: List<Article>,
+        aiPicks: Map<String, AiPickEntry>,
+        filter: AiPickFilter,
+        aiPicksEnabled: Boolean = true
+    ): List<Article> {
+        if (!aiPicksEnabled || filter == AiPickFilter.ALL) return articles
+        return articles.filter { matchesAiPickFilter(it, aiPicks, filter, aiPicksEnabled = true) }
+    }
+
     /**
      * Filters articles by selected journals, selected categories, maximum age in days,
-     * removed IDs, and optional search text, then sorts descending by publishing date
-     * or descending by journal impact factor.
+     * removed IDs, optional AI Pick filter, and optional search text, then sorts descending
+     * by publishing date or descending by journal impact factor.
      */
     fun processFeed(
         articles: List<Article>,
@@ -293,7 +438,8 @@ object FeedEngine {
         quickJournalId: String? = null,
         quickCategoryId: String? = null,
         quickPublicationType: String? = null,
-        onlyWatchlistMatches: Boolean = false
+        onlyWatchlistMatches: Boolean = false,
+        aiPicks: Map<String, AiPickEntry> = emptyMap()
     ): List<Article> {
         val maxDays = config.maxDaysToKeep.coerceIn(FeedConfig.MIN_DAYS, FeedConfig.MAX_DAYS)
         val oldestAllowedDate = today.minusDays(maxDays.toLong())
@@ -341,6 +487,14 @@ object FeedEngine {
                 !onlyWatchlistMatches ||
                     config.watchlistKeywords.isEmpty() ||
                     findMatchedWatchlistKeywords(article, config.watchlistKeywords).isNotEmpty()
+            }
+            .filter { article ->
+                matchesAiPickFilter(
+                    article = article,
+                    aiPicks = aiPicks,
+                    filter = config.aiPickFilter,
+                    aiPicksEnabled = config.aiPicksEnabled
+                )
             }
             .filter { article -> matchesSearch(article, normalizedSearch) }
             .distinctBy { it.id }
@@ -405,16 +559,17 @@ object FeedEngine {
         articles: List<Article>,
         sortOption: SortOption,
         searchQuery: String = "",
-        notesByArticleId: Map<String, String> = emptyMap()
+        notesByArticleId: Map<String, String> = emptyMap(),
+        aiPicks: Map<String, AiPickEntry> = emptyMap(),
+        aiPickFilter: AiPickFilter = AiPickFilter.ALL,
+        aiPicksEnabled: Boolean = true
     ): List<Article> {
         val normalizedSearch = searchQuery.trim().lowercase()
-        val filtered = if (normalizedSearch.isEmpty()) {
-            articles
-        } else {
-            articles.filter { article ->
-                matchesSearch(article, normalizedSearch) ||
-                    (notesByArticleId[article.id]?.lowercase()?.contains(normalizedSearch) == true)
-            }
+        val filtered = articles.filter { article ->
+            matchesAiPickFilter(article, aiPicks, aiPickFilter, aiPicksEnabled) &&
+                (normalizedSearch.isEmpty() ||
+                    matchesSearch(article, normalizedSearch) ||
+                    (notesByArticleId[article.id]?.lowercase()?.contains(normalizedSearch) == true))
         }
         return sortArticles(filtered, sortOption)
     }

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.contagious.app.model.AiPickFilter
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedConfig
@@ -56,6 +57,9 @@ class PreferencesRepository(private val context: Context) {
         val WATCHLIST_KEYWORDS_JSON = stringPreferencesKey("watchlist_keywords_json")
         val WATCHLIST_NOTIFICATIONS_ENABLED = booleanPreferencesKey("watchlist_notifications_enabled")
         val NOTIFIED_WATCHLIST_ARTICLE_IDS = stringSetPreferencesKey("notified_watchlist_article_ids")
+        val AI_PICKS_ENABLED = booleanPreferencesKey("ai_picks_enabled")
+        val SHOW_AI_PICK_BADGES = booleanPreferencesKey("show_ai_pick_badges")
+        val AI_PICK_FILTER = stringPreferencesKey("ai_pick_filter")
         val HAS_CUSTOMIZED_CATEGORIES = stringPreferencesKey("has_customized_categories")
         val HAS_CUSTOMIZED_JOURNALS = stringPreferencesKey("has_customized_journals")
 
@@ -105,6 +109,11 @@ class PreferencesRepository(private val context: Context) {
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
         val watchlistNotificationsEnabled = prefs[Keys.WATCHLIST_NOTIFICATIONS_ENABLED] ?: false
+        val aiPicksEnabled = prefs[Keys.AI_PICKS_ENABLED] ?: true
+        val showAiPickBadges = prefs[Keys.SHOW_AI_PICK_BADGES] ?: true
+        val aiPickFilter = runCatching {
+            AiPickFilter.valueOf(prefs[Keys.AI_PICK_FILTER] ?: AiPickFilter.ALL.name)
+        }.getOrDefault(AiPickFilter.ALL)
 
         FeedConfig(
             selectedCategoryIds = categories,
@@ -119,7 +128,10 @@ class PreferencesRepository(private val context: Context) {
             hideLettersAndEditorials = hideLettersAndEditorials,
             themeMode = themeMode,
             watchlistKeywords = watchlistKeywords,
-            watchlistNotificationsEnabled = watchlistNotificationsEnabled
+            watchlistNotificationsEnabled = watchlistNotificationsEnabled,
+            aiPicksEnabled = aiPicksEnabled,
+            showAiPickBadges = showAiPickBadges,
+            aiPickFilter = aiPickFilter
         )
     }
 
@@ -314,6 +326,24 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateThemeMode(mode: ThemeMode) {
         context.contagiousDataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun updateAiPicksEnabled(enabled: Boolean) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.AI_PICKS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun updateShowAiPickBadges(show: Boolean) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.SHOW_AI_PICK_BADGES] = show
+        }
+    }
+
+    suspend fun updateAiPickFilter(filter: AiPickFilter) {
+        context.contagiousDataStore.edit { prefs ->
+            prefs[Keys.AI_PICK_FILTER] = filter.name
         }
     }
 
