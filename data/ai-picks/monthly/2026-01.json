@@ -1,0 +1,380 @@
+{
+  "PMID:41491103": {
+    "tier": "watchlist",
+    "score": 79,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 30,
+      "clinical_urgency": 13,
+      "implementation": 2
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing emerging therapeutic advance: The impact of an oral purified microbiome therapeutic on the gastrointestinal microbiome.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41493368": {
+    "tier": "watchlist",
+    "score": 74,
+    "subscores": {
+      "peak_domain": 28,
+      "evidence_rigor": 20,
+      "clinical_urgency": 18,
+      "implementation": 8
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Systematic review/meta-analysis addressing emerging therapeutic advance: Effectiveness and safety of meropenem-vaborbactam versus ceftazidime-avibactam in multidrug-resistant Gram-negative...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41495411": {
+    "tier": "watchlist",
+    "score": 69,
+    "subscores": {
+      "peak_domain": 28,
+      "evidence_rigor": 26,
+      "clinical_urgency": 13,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT (n=38) addressing vaccine or public health preparedness advance: Malaria vaccine protection against intradermal or venous parasites: a randomized phase 2b human challenge trial.",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41519137": {
+    "tier": "watchlist",
+    "score": 79,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 13,
+      "implementation": 8
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing de-escalation/non-inferiority evidence: Safety and immunogenicity of PanChol, a single-dose live-attenuated oral cholera vaccine: results from a phase 1a,...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41519139": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 29,
+      "evidence_rigor": 11,
+      "clinical_urgency": 20,
+      "implementation": 5
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Observational/clinical study addressing vaccine or public health preparedness advance: Lassa fever symptomatology, viral dynamics, and host immune response (PREPARE): a prospective, observational cohort study in...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41520774": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 32,
+      "evidence_rigor": 23,
+      "clinical_urgency": 5,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing de-escalation/non-inferiority evidence: Impact of an electronic clinical decision support algorithm (eCDSA) on antibiotic prescribing in primary care in Cambodia: A...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41532789": {
+    "tier": "watchlist",
+    "score": 66,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 23,
+      "clinical_urgency": 11,
+      "implementation": 2
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT (n=24) addressing emerging therapeutic advance: First-in-human safety and pharmacokinetics of MK-7602, the antimalarial inhibitor of plasmepsins IX/X, in single- and...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41540106": {
+    "tier": "breakthrough",
+    "score": 87,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 30,
+      "clinical_urgency": 18,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT (n=218) addressing de-escalation/non-inferiority evidence: Genotype-stratified adjunctive dexamethasone for tuberculous meningitis in HIV-negative adults: a randomized controlled phase...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41544642": {
+    "tier": "breakthrough",
+    "score": 84,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 28,
+      "clinical_urgency": 13,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Low-dose yellow fever vaccination in infants: a randomised, double-blind, non-inferiority trial.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41555034": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 5,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT (n=34) addressing de-escalation/non-inferiority evidence: Upregulation of reward mesolimbic activity and immune response to vaccination: a randomized controlled trial.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41559645": {
+    "tier": "watchlist",
+    "score": 74,
+    "subscores": {
+      "peak_domain": 28,
+      "evidence_rigor": 26,
+      "clinical_urgency": 18,
+      "implementation": 2
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Systematic review/meta-analysis addressing emerging therapeutic advance: Comparative effectiveness of antimicrobial regimens for pneumonia caused by drug-resistant Acinetobacter baumannii: a network...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41581516": {
+    "tier": "watchlist",
+    "score": 75,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 28,
+      "clinical_urgency": 18,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing practice/regimen shift: Safety and efficacy of CRS3123 in adults with a primary episode or first recurrence of Clostridioides difficile infection: a...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41581646": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 32,
+      "evidence_rigor": 23,
+      "clinical_urgency": 5,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing de-escalation/non-inferiority evidence: Long-term effects of a multifaceted antimicrobial stewardship program, with audit and feedback, on acute sore throat in...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41588352": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 32,
+      "evidence_rigor": 23,
+      "clinical_urgency": 8,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing de-escalation/non-inferiority evidence: The efficacy and safety of convalescent plasma for COVID-19 patients: a meta-analysis based on double-blinded parallel-arm...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41592581": {
+    "tier": "watchlist",
+    "score": 78,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 26,
+      "clinical_urgency": 20,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Systematic review/meta-analysis addressing vaccine or public health preparedness advance: Interpreting the natural history and pathogenesis of Nipah virus disease through clinical data, to inform clinical trial...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41610951": {
+    "tier": "watchlist",
+    "score": 73,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 29,
+      "clinical_urgency": 5,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Major guideline/consensus addressing practice/regimen shift: Guiding principles for implementing ESCMID clinical practice guidelines.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41610955": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 23,
+      "clinical_urgency": 15,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing vaccine or public health preparedness advance: A phase Ib, placebo-controlled randomized clinical trial of the Ebolavirus DNA vaccine candidate INO-4201 followed by...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment; single-center data.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41616038": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 23,
+      "clinical_urgency": 15,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing vaccine or public health preparedness advance: Effect of the time of day for vaccination on the immune response to Ebola Virus Disease vaccines: A modeling study from PREVAC...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41616788": {
+    "tier": "watchlist",
+    "score": 79,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 13,
+      "implementation": 7
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing de-escalation/non-inferiority evidence: Artesunate-pyronaridine-atovaquone-proguanil and artesunate-fosmidomycin-clindamycin compared with standard...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41616789": {
+    "tier": "watchlist",
+    "score": 69,
+    "subscores": {
+      "peak_domain": 28,
+      "evidence_rigor": 26,
+      "clinical_urgency": 13,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Systematic review/meta-analysis (n=88) addressing practice/regimen shift: Antimicrobial resistance in bacterial meningitis caused by Streptococcus pneumoniae, Neisseria meningitidis, or Haemophilus...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41619753": {
+    "tier": "breakthrough",
+    "score": 85,
+    "subscores": {
+      "peak_domain": 31,
+      "evidence_rigor": 30,
+      "clinical_urgency": 18,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing practice/regimen shift: Immediate or high-dose antituberculosis therapy for HIV-related sepsis in Tanzania and Uganda (ATLAS): a phase 3, open-label,...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  }
+}
