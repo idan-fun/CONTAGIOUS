@@ -1,0 +1,596 @@
+{
+  "PMID:41800789": {
+    "tier": "watchlist",
+    "score": 71,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 5,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Safety, Efficacy, and Immunogenicity of a Multivalent Adjuvanted Staphylococcus aureus Vaccine in Adults With Recent Skin and...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41843759": {
+    "tier": "breakthrough",
+    "score": 82,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 13,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Dynamics of QuantiFERON-TB Gold Plus Results in a Large TB Preventive Treatment Trial Across 3 High-Burden HIV/TB Countries.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:41994955": {
+    "tier": "watchlist",
+    "score": 78,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 30,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT (n=1,112) addressing de-escalation/non-inferiority evidence: Immunogenicity and Safety of Co-administration of Adjuvanted Respiratory Syncytial Virus Prefusion F Protein Vaccine With...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42033146": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 23,
+      "clinical_urgency": 15,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT addressing vaccine or public health preparedness advance: A Phase 1/2 Dose-Ranging Safety and Immunogenicity Study of mRNA-Based Candidate Pandemic Influenza Vaccines in Healthy Adults.",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42054374": {
+    "tier": "watchlist",
+    "score": 66,
+    "subscores": {
+      "peak_domain": 32,
+      "evidence_rigor": 27,
+      "clinical_urgency": 5,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing de-escalation/non-inferiority evidence: Immunogenicity and Safety of the Adjuvanted Respiratory Syncytial Virus Prefusion F Protein-Based Vaccine When Co-administered...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42119150": {
+    "tier": "watchlist",
+    "score": 72,
+    "subscores": {
+      "peak_domain": 33,
+      "evidence_rigor": 25,
+      "clinical_urgency": 5,
+      "implementation": 9
+    },
+    "primary_domain": "workflow_diagnostic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter prospective diagnostic validation (n=343) addressing diagnostic/stewardship workflow shift: Field Performance and Acceptability of the Hepatitis B Core-Related Antigen Rapid Diagnostic Test for Detecting High Viral...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42136397": {
+    "tier": "breakthrough",
+    "score": 80,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 11,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Three Months of Weekly Rifapentine and Isoniazid Versus Four Months of Daily Rifampicin for Tuberculosis Infection: A...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42165235": {
+    "tier": "watchlist",
+    "score": 68,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 27,
+      "clinical_urgency": 5,
+      "implementation": 2
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing emerging therapeutic advance: Serum Virus-Neutralizing Antibody Titers in Clinical Trial Participants With and Without Immunocompromise Receiving...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42240564": {
+    "tier": "watchlist",
+    "score": 75,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 30,
+      "clinical_urgency": 5,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing de-escalation/non-inferiority evidence: Immunogenicity and Safety of Coadministration of AS01E-Adjuvanted Respiratory Syncytial Virus Prefusion F Protein Vaccine and...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42281450": {
+    "tier": "watchlist",
+    "score": 68,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 22,
+      "clinical_urgency": 14,
+      "implementation": 6
+    },
+    "primary_domain": "workflow_diagnostic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Target-trial emulation addressing diagnostic/stewardship workflow shift: Clinical Impact of the BIOFIRE® FILMARRAY® Pneumonia Panel in the Veterans Affairs Healthcare System: A...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42283218": {
+    "tier": "watchlist",
+    "score": 75,
+    "subscores": {
+      "peak_domain": 35,
+      "evidence_rigor": 26,
+      "clinical_urgency": 11,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing practice/regimen shift: Proof-of-Concept Phase 2a Trial of VH4524184: An Emerging Third-Generation Integrase Strand Transfer Inhibitor With an...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment; single-center data.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42313397": {
+    "tier": "breakthrough",
+    "score": 80,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 11,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Fosfomycin as Oral Transition Therapy Versus Continued Intravenous β-Lactams for Complicated Urinary Tract Infections Caused...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42383822": {
+    "tier": "watchlist",
+    "score": 74,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 26,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT (n=682) addressing de-escalation/non-inferiority evidence: Safety and Immunogenicity of the Live-Attenuated Quadrivalent Dengue Vaccine V181 Compared With Butantan-DV Among Healthy...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42397386": {
+    "tier": "watchlist",
+    "score": 69,
+    "subscores": {
+      "peak_domain": 25,
+      "evidence_rigor": 22,
+      "clinical_urgency": 16,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Target-trial emulation (n=90) addressing de-escalation/non-inferiority evidence: Antibiotic Treatment Duration for Uncomplicated Monomicrobial Enterococcal Bloodstream Infection: A Multicenter Target Trial...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42413960": {
+    "tier": "watchlist",
+    "score": 79,
+    "subscores": {
+      "peak_domain": 38,
+      "evidence_rigor": 30,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing emerging therapeutic advance: Subgroup Analysis of Pooled Phase 3 Efficacy Data From Two Randomized Trials of Gepotidacin Versus Nitrofurantoin in...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42536019": {
+    "tier": "breakthrough",
+    "score": 81,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 28,
+      "clinical_urgency": 13,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT (n=299) addressing de-escalation/non-inferiority evidence: Initial HIV Therapy for Adults and Treatment-Associated Weight Gain: The Opti-DOR Randomized Clinical Trial.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42560689": {
+    "tier": "breakthrough",
+    "score": 84,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 28,
+      "clinical_urgency": 13,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT (n=542) addressing de-escalation/non-inferiority evidence: Iron or Multiple Micronutrient Powder Supplements With Malaria Chemoprevention in Rural Malawian Children: The IRMA Randomized...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42578812": {
+    "tier": "watchlist",
+    "score": 71,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 26,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "novel_therapeutic",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing emerging therapeutic advance: Geographic Variation in Diagnostic Performance of Amsel Criteria and Nugent Score for Vaginal Dysbiosis Defined by 16S rRNA...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42616536": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 26,
+      "clinical_urgency": 8,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT (n=118) addressing practice/regimen shift: Daily Zinc Supplementation for Infection Prevention in Children With Sickle Cell Anemia: The ZIPS-2 Randomized Clinical Trial.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42752558": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 28,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing practice/regimen shift: Intrauterine Mepivacaine Instillation vs Placebo for Pain During IUD Placement: A Randomized Clinical Trial.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42827131": {
+    "tier": "watchlist",
+    "score": 68,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 26,
+      "clinical_urgency": 8,
+      "implementation": 8
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "RCT (n=1,604) addressing practice/regimen shift: Small quantity lipid-based nutritional supplementation and measles vaccination coverage in children aged 6-23 months: a...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42854782": {
+    "tier": "watchlist",
+    "score": 67,
+    "subscores": {
+      "peak_domain": 28,
+      "evidence_rigor": 26,
+      "clinical_urgency": 11,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Major guideline/consensus addressing practice/regimen shift: Diagnosis and management of infectious encephalitis in adults: Guidelines from the European Academy of Neurology and European...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42861656": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 29,
+      "clinical_urgency": 5,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Major guideline/consensus addressing practice/regimen shift: Oxazolidinones in the Clinical Management of Staphylococcal Infection-Linezolid or Tedizolid? A review on behalf of the...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42863477": {
+    "tier": "breakthrough",
+    "score": 85,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 30,
+      "clinical_urgency": 13,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT addressing de-escalation/non-inferiority evidence: Efficacy, safety, and immunogenicity of a nine-valent vaccine (ExPEC9V) for the prevention of invasive Escherichia coli...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42863756": {
+    "tier": "watchlist",
+    "score": 70,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 29,
+      "clinical_urgency": 5,
+      "implementation": 2
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Major guideline/consensus addressing practice/regimen shift: Mechanism and nomenclature of methicillin resistance in Staphylococcus aureus and implications for testing interpretation and...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42869044": {
+    "tier": "watchlist",
+    "score": 65,
+    "subscores": {
+      "peak_domain": 26,
+      "evidence_rigor": 28,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": "early_phase_cap",
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT (n=22) addressing practice/regimen shift: Immunogenicity and shedding of live-attenuated intranasal respiratory syncytial virus vaccine in children aged 6-18 months by...",
+    "evidence_caveat": "Early-phase trial (Phase I/II); Phase III confirmation needed; Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42874104": {
+    "tier": "breakthrough",
+    "score": 84,
+    "subscores": {
+      "peak_domain": 37,
+      "evidence_rigor": 28,
+      "clinical_urgency": 13,
+      "implementation": 6
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": true,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing de-escalation/non-inferiority evidence: Long-Acting HIV Therapy in African Adults with Adherence Challenges.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42886055": {
+    "tier": "watchlist",
+    "score": 78,
+    "subscores": {
+      "peak_domain": 35,
+      "evidence_rigor": 26,
+      "clinical_urgency": 14,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter RCT addressing practice/regimen shift: Randomized Trial Comparing Minocycline-EDTA-Ethanol Lock to Standard-of-Care Antibiotic Lock for Management of Central...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42892549": {
+    "tier": "watchlist",
+    "score": 66,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 25,
+      "clinical_urgency": 5,
+      "implementation": 6
+    },
+    "primary_domain": "workflow_diagnostic",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Multicenter prospective diagnostic validation addressing diagnostic/stewardship workflow shift: Repeat antimicrobial susceptibility testing of serial bacterial isolates: clinical utility and diagnostic stewardship.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42915009": {
+    "tier": "watchlist",
+    "score": 69,
+    "subscores": {
+      "peak_domain": 31,
+      "evidence_rigor": 30,
+      "clinical_urgency": 5,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT (n=1,000) addressing practice/regimen shift: Remibrutinib versus teriflunomide in relapsing multiple sclerosis (REMODEL-1 and REMODEL-2): two randomised, phase 3 trials.",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42933451": {
+    "tier": "watchlist",
+    "score": 75,
+    "subscores": {
+      "peak_domain": 30,
+      "evidence_rigor": 26,
+      "clinical_urgency": 17,
+      "implementation": 2
+    },
+    "primary_domain": "vaccine_public_health",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Systematic review/meta-analysis addressing vaccine or public health preparedness advance: Mycobacterium tuberculosis complex strain discordance among people with tuberculosis and a history of household contact: a...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "medium",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42933458": {
+    "tier": "breakthrough",
+    "score": 84,
+    "subscores": {
+      "peak_domain": 35,
+      "evidence_rigor": 30,
+      "clinical_urgency": 16,
+      "implementation": 3
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "abstract_only",
+    "short_reason": "Phase III RCT (n=149) addressing practice/regimen shift: First-line pembrolizumab versus carboplatin plus paclitaxel in participants with mismatch repair-deficient advanced or...",
+    "evidence_caveat": "Abstract-only assessment.",
+    "confidence": "high",
+    "scored_at": "2027-01-02"
+  },
+  "PMID:42946161": {
+    "tier": "watchlist",
+    "score": 66,
+    "subscores": {
+      "peak_domain": 34,
+      "evidence_rigor": 22,
+      "clinical_urgency": 5,
+      "implementation": 5
+    },
+    "primary_domain": "paradigm_shift",
+    "cap_applied": null,
+    "is_negative_or_deescalation": false,
+    "evidence_basis": "metadata_only",
+    "short_reason": "Major guideline/consensus addressing practice/regimen shift: Unmet needs in antimicrobial stewardship: priorities identified through an ESCMID Study Group for Antimicrobial Stewardship...",
+    "evidence_caveat": "Metadata-only (abstract unavailable).",
+    "confidence": "low",
+    "scored_at": "2027-01-02"
+  }
+}
