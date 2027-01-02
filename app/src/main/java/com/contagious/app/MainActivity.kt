@@ -397,6 +397,7 @@ private fun ContagiousApp(
                 uiState = uiState,
                 onRefresh = { viewModel.refreshFeed(force = true) },
                 onSelectSort = { viewModel.setSortOption(it) },
+                onSelectAiPickFilter = { viewModel.setAiPickFilter(it) },
                 onSearchChange = { viewModel.updateSearchQuery(it) },
                 onOpenConfig = { currentTab = AppTab.CONFIG },
                 onOpenFullText = { article ->
@@ -407,6 +408,9 @@ private fun ContagiousApp(
                 },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
+                },
+                onOpenAiPick = { article, entry ->
+                    viewModel.openAiPickSheet(article, entry)
                 },
                 onShareArticle = ::shareArticle,
                 onSaveArticle = { article ->
@@ -441,6 +445,7 @@ private fun ContagiousApp(
             AppTab.SAVED -> SavedScreen(
                 uiState = uiState,
                 onSelectSort = { viewModel.setSavedSortOption(it) },
+                onSelectAiPickFilter = { viewModel.setAiPickFilter(it) },
                 onSearchChange = { viewModel.updateSavedSearchQuery(it) },
                 onOpenFullText = { article ->
                     openExternalLink(article.fullTextUrl, article.title)
@@ -450,6 +455,9 @@ private fun ContagiousApp(
                 },
                 onOpenCitations = { article ->
                     viewModel.openCitationsSheet(article)
+                },
+                onOpenAiPick = { article, entry ->
+                    viewModel.openAiPickSheet(article, entry)
                 },
                 onShareArticle = ::shareArticle,
                 onUpdateArticleNote = { articleId, note ->
@@ -513,6 +521,10 @@ private fun ContagiousApp(
                 onSetFontScale = { viewModel.setFontScale(it) },
                 onSetOnlyWithAbstract = { viewModel.setOnlyWithAbstract(it) },
                 onSetHideLettersAndEditorials = { viewModel.setHideLettersAndEditorials(it) },
+                onSetAiPicksEnabled = { viewModel.setAiPicksEnabled(it) },
+                onSetShowAiPickBadges = { viewModel.setShowAiPickBadges(it) },
+                onSetAiPickFilter = { viewModel.setAiPickFilter(it) },
+                onRefreshAiPicks = { viewModel.refreshAiPicks(force = true) },
                 onSetThemeMode = { viewModel.setThemeMode(it) },
                 onRestoreRemoved = {
                     viewModel.restoreAllRemovedArticles()
@@ -526,6 +538,17 @@ private fun ContagiousApp(
                 modifier = Modifier.padding(innerPadding)
             )
         }
+    }
+
+    val aiPickArticle = uiState.aiPickSheetArticle
+    val aiPickEntry = uiState.aiPickSheetEntry
+    if (aiPickArticle != null && aiPickEntry != null) {
+        com.contagious.app.ui.components.AiPickBottomSheet(
+            article = aiPickArticle,
+            aiPick = aiPickEntry,
+            fontScale = uiState.config.fontScale,
+            onDismiss = { viewModel.dismissAiPickSheet() }
+        )
     }
 
     uiState.citationsSheetArticle?.let { citedArticle ->

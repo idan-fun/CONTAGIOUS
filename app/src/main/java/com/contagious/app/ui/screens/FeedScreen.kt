@@ -98,11 +98,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.contagious.app.R
 import com.contagious.app.data.CountryBannerLoader
+import com.contagious.app.model.AiPickEntry
+import com.contagious.app.model.AiPickFilter
+import com.contagious.app.model.AiPicksMatcher
 import com.contagious.app.model.Article
 import com.contagious.app.model.ContagiousCatalog
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
+import com.contagious.app.ui.components.AiPickFilterBar
 import com.contagious.app.ui.components.ArticleCardSkeleton
 import com.contagious.app.ui.components.FloatingBackToTopButton
 import com.contagious.app.ui.components.SortBar
@@ -120,11 +124,13 @@ fun FeedScreen(
     uiState: ContagiousUiState,
     onRefresh: () -> Unit,
     onSelectSort: (SortOption) -> Unit,
+    onSelectAiPickFilter: (AiPickFilter) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onOpenConfig: () -> Unit,
     onOpenFullText: (Article) -> Unit,
     onOpenAuthorProfile: (Article) -> Unit,
     onOpenCitations: (Article) -> Unit = {},
+    onOpenAiPick: (Article, AiPickEntry) -> Unit = { _, _ -> },
     onShareArticle: (Article) -> Unit = {},
     onSaveArticle: (Article) -> Unit,
     onRemoveArticle: (Article) -> Unit,
@@ -332,6 +338,13 @@ fun FeedScreen(
                                         selectedOption = config.sortOption,
                                         onSelectSort = onSelectSort
                                     )
+
+                                    if (config.aiPicksEnabled) {
+                                        AiPickFilterBar(
+                                            selectedFilter = config.aiPickFilter,
+                                            onSelectFilter = onSelectAiPickFilter
+                                        )
+                                    }
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -701,14 +714,17 @@ fun FeedScreen(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
+                                            val hasAiPickFilter = config.aiPicksEnabled && config.aiPickFilter != AiPickFilter.ALL
                                             val headline = when {
                                                 uiState.searchQuery.isNotBlank() -> "No articles matching \"${uiState.searchQuery.trim()}\""
                                                 uiState.isWatchlistFilterActive -> "No watchlist matches in current feed"
+                                                hasAiPickFilter -> "No ${config.aiPickFilter.label} in the current feed"
                                                 hasQuickFilters -> "No matching articles for the active quick filter"
                                                 else -> "No matching articles in the last ${config.maxDaysToKeep} days"
                                             }
                                             val subtitle = when {
                                                 uiState.searchQuery.isNotBlank() -> "Try a broader keyword or clear the search filter."
+                                                hasAiPickFilter -> "Switch back to All to see every article, or widen the date window in Config."
                                                 hasQuickFilters -> "Clear the active journal, topic, study-type, or watchlist filter to see the full feed."
                                                 else -> "Try increasing the maximum days to keep, selecting additional journals or categories, or restoring removed entries."
                                             }
@@ -744,6 +760,17 @@ fun FeedScreen(
                                                         Text("Clear Search", fontWeight = FontWeight.Bold)
                                                     }
                                                 }
+                                                if (hasAiPickFilter) {
+                                                    Button(
+                                                        onClick = { onSelectAiPickFilter(AiPickFilter.ALL) },
+                                                        colors = ButtonDefaults.buttonColors(
+                                                            containerColor = ContagiousColors.Emerald,
+                                                            contentColor = ContagiousColors.OnEmerald
+                                                        )
+                                                    ) {
+                                                        Text("Show All Articles", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
                                                 if (hasQuickFilters) {
                                                     Button(
                                                         onClick = onClearQuickFilters,
@@ -755,7 +782,7 @@ fun FeedScreen(
                                                         Text("Clear Quick Filter", fontWeight = FontWeight.Bold)
                                                     }
                                                 }
-                                                if (uiState.searchQuery.isBlank() && !hasQuickFilters) {
+                                                if (uiState.searchQuery.isBlank() && !hasQuickFilters && !hasAiPickFilter) {
                                                     Button(
                                                         onClick = onOpenConfig,
                                                         colors = ButtonDefaults.buttonColors(
@@ -783,6 +810,9 @@ fun FeedScreen(
                                     val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
                                         FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
                                     }
+                                    val aiPick = remember(article.id, article.pmid, article.doi, uiState.aiPicks) {
+                                        AiPicksMatcher.resolvePick(article, uiState.aiPicks)
+                                    }
                                     SwipeableArticleCard(
                                         article = article,
                                         onOpenFullText = onOpenFullText,
@@ -800,6 +830,9 @@ fun FeedScreen(
                                         matchedWatchlistKeywords = matchedWatchlist,
                                         onToggleWatchlistFilter = onToggleWatchlistFilter,
                                         highlightSearchQuery = uiState.searchQuery,
+                                        aiPick = aiPick,
+                                        showAiPickBadge = config.aiPicksEnabled && config.showAiPickBadges,
+                                        onAiPickClick = onOpenAiPick,
                                         fontScale = config.fontScale,
                                         modifier = Modifier.animateItem()
                                     )
@@ -816,6 +849,9 @@ fun FeedScreen(
                                     ) { article ->
                                         val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
                                             FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
+                                        }
+                                        val aiPick = remember(article.id, article.pmid, article.doi, uiState.aiPicks) {
+                                            AiPicksMatcher.resolvePick(article, uiState.aiPicks)
                                         }
                                         SwipeableArticleCard(
                                             article = article,
@@ -834,6 +870,9 @@ fun FeedScreen(
                                             matchedWatchlistKeywords = matchedWatchlist,
                                             onToggleWatchlistFilter = onToggleWatchlistFilter,
                                             highlightSearchQuery = uiState.searchQuery,
+                                            aiPick = aiPick,
+                                            showAiPickBadge = config.aiPicksEnabled && config.showAiPickBadges,
+                                            onAiPickClick = onOpenAiPick,
                                             fontScale = config.fontScale,
                                             modifier = Modifier.animateItem()
                                         )

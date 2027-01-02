@@ -24,12 +24,13 @@ Compact agent guide for `idan-fun/CONTAGIOUS` (Android Kotlin + Jetpack Compose 
 - `data/AuthorMetricsClient.kt` — Two-wave concurrent abstract recovery (Wave 1: PubMed, Crossref, RSS, EPMC `fullTextXML`; Wave 2: Semantic Scholar, OpenAlex, PubMed `CommentOn`) + author stats (`fetchAuthorDetails` S2 → `fetchOpenAlexAuthorDetails` OpenAlex fallback).
 - `data/PreferencesRepository.kt` & `ArticleFileStore.kt` — User preferences in DataStore; cached articles, saved articles, and per-article notes in atomic JSON files (`ArticleFileStore`).
 - `data/CountryBannerLoader.kt` — Fetches & disk-caches (7d TTL) country banners from `docs/assets/banners/<cc>.jpg`.
+- `data/AiPicksClient.kt` — Fetches & atomically disk-caches (6h TTL) the rolling 12-month AI Picks JSON (`SpecialtyConfig.aiPicksUrl`) with O(1) PMID→DOI matching (`AiPicksMatcher.resolvePick`).
 - `data/WatchlistDigestService.kt` — Opt-in daily `JobScheduler` watchlist digest notifications.
-- `ui/ContagiousViewModel.kt` — Single state holder (`computeFeedSnapshot`), author sheet (S2 → OpenAlex → EPMC merge; avoids caching all-null metrics after transient errors), citations sheet, watchlist/notes.
-- `ui/screens/FeedScreen.kt` — Framed banner + scroll scrim, IME-safe search (`BackHandler` disabled while keyboard visible), study-type/journal/topic quick filters.
-- `ui/screens/SavedScreen.kt` — Saved articles, inline personal notes, WhatsApp-formatted Share All.
-- `ui/screens/ConfigScreen.kt` — Theme, watchlist + daily alerts, hide letters/editorials, type-ahead optional journal finder (`Add medical & life science journals`), clean `Done` button (no count).
-- `ui/components/` — `ArticleCard.kt` (deliberate swipe threshold `>= 0.45f`, share, term highlights), `AuthorBottomSheet.kt` (renders verified `0` metrics via `!= null`), `CitationsBottomSheet.kt`, `JournalLogoBadge.kt` (bespoke masthead emblem per journal + `DEDICATED_EMBLEM_JOURNAL_IDS`), `CountryFlagColors.kt`, `FlagPersonIcon.kt`, `SortBar.kt`.
+- `ui/ContagiousViewModel.kt` — Single state holder (`computeFeedSnapshot`), author sheet (S2 → OpenAlex → EPMC merge; avoids caching all-null metrics after transient errors), citations sheet, AI Picks sheet/refresh, watchlist/notes.
+- `ui/screens/FeedScreen.kt` — Framed banner + scroll scrim, IME-safe search (`BackHandler` disabled while keyboard visible), AI Picks filter bar, study-type/journal/topic quick filters.
+- `ui/screens/SavedScreen.kt` — Saved articles, AI Picks filter bar/badges, inline personal notes, WhatsApp-formatted Share All.
+- `ui/screens/ConfigScreen.kt` — Theme, AI Picks toggles/filter/refresh, watchlist + daily alerts, hide letters/editorials, type-ahead optional journal finder (`Add medical & life science journals`), clean `Done` button (no count).
+- `ui/components/` — `ArticleCard.kt` (deliberate swipe threshold `>= 0.45f`, share, term highlights, tappable AI Pick pill), `AiPickBottomSheet.kt` (score, metadata chips, cap callout, rationale, caveat), `AuthorBottomSheet.kt` (renders verified `0` metrics via `!= null`), `CitationsBottomSheet.kt`, `JournalLogoBadge.kt` (bespoke masthead emblem per journal + `DEDICATED_EMBLEM_JOURNAL_IDS`), `CountryFlagColors.kt`, `FlagPersonIcon.kt`, `SortBar.kt` (`SortBar`, `AiPickFilterBar`).
 
 ## Key Invariants
 1. **Adding journals**: Set `isDefaultPreset = false` for non-core medical/life-science titles and `isGeneralMedicine = true` for any non-ID-dedicated journal (so `TITLE_ABS:` + `isScopedJournalArticleRelevant` filters out non-ID papers & lab viral vectors). Every catalog journal MUST have a dedicated emblem in `JournalLogoBadge.kt` and its ID in `DEDICATED_EMBLEM_JOURNAL_IDS` (verified by unit test).

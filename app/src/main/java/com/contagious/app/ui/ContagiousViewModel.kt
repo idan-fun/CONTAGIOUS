@@ -3,10 +3,13 @@ package com.contagious.app.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.contagious.app.data.AiPicksClient
 import com.contagious.app.data.AuthorMetricsClient
 import com.contagious.app.data.CitationsResult
 import com.contagious.app.data.EuropePmcClient
 import com.contagious.app.data.PreferencesRepository
+import com.contagious.app.model.AiPickEntry
+import com.contagious.app.model.AiPickFilter
 import com.contagious.app.model.Article
 import com.contagious.app.model.AuthorProfile
 import com.contagious.app.model.CitingArticle
@@ -51,6 +54,12 @@ data class ContagiousUiState(
     val lastUpdatedLabel: String? = null,
     val newArticleIds: Set<String> = emptySet(),
     val pendingScrollToTopToken: Int = 0,
+    val aiPicks: Map<String, AiPickEntry> = emptyMap(),
+    val aiPicksUpdatedAt: String? = null,
+    val aiPicksCount: Int = 0,
+    val isRefreshingAiPicks: Boolean = false,
+    val aiPickSheetArticle: Article? = null,
+    val aiPickSheetEntry: AiPickEntry? = null,
     val citationsSheetArticle: Article? = null,
     val citationsSheetItems: List<CitingArticle> = emptyList(),
     val citationsSheetTotalCount: Int = 0,
@@ -67,10 +76,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private val prefs = PreferencesRepository(application.applicationContext)
     private val client = EuropePmcClient()
     private val authorMetricsClient = AuthorMetricsClient()
+    private val aiPicksClient = AiPicksClient()
 
     private val _rawArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _savedArticles = MutableStateFlow<List<Article>>(emptyList())
     private val _savedNotes = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val _aiPicks = MutableStateFlow<Map<String, AiPickEntry>>(emptyMap())
     private val _uiState = MutableStateFlow(ContagiousUiState())
     val uiState: StateFlow<ContagiousUiState> = _uiState.asStateFlow()
 
@@ -85,11 +96,13 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     private var enrichSearchJob: Job? = null
     private var citationsJob: Job? = null
     private var authorProfileJob: Job? = null
+    private var aiPicksJob: Job? = null
     private val sessionEnrichedIds = mutableSetOf<String>()
     private val citationsCache = mutableMapOf<String, CitationsResult>()
     private val authorProfileCache = mutableMapOf<String, AuthorProfile>()
     private var lastFetchedSignature: String? = null
     private var lastSuccessfulFetchAtMs: Long = 0L
+    private var aiPicksFetchedAtMs: Long = 0L
 
     companion object {
         private const val ON_RESUME_STALE_THRESHOLD_MS = 30L * 60L * 1000L
@@ -98,6 +111,19 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     init {
         viewModelScope.launch {
             sessionPreviouslySeenIds = prefs.loadSeenArticleIds()
+
+            val cachedAiPicks = aiPicksClient.loadCached(getApplication())
+            if (cachedAiPicks != null) {
+                aiPicksFetchedAtMs = cachedAiPicks.fetchedAtMs
+                _aiPicks.value = cachedAiPicks.envelope.picks
+                _uiState.update {
+                    it.copy(
+                        aiPicks = cachedAiPicks.envelope.picks,
+                        aiPicksUpdatedAt = cachedAiPicks.envelope.updatedAt.takeIf { ts -> ts.isNotBlank() },
+                        aiPicksCount = cachedAiPicks.envelope.picks.size
+                    )
+                }
+            }
 
             val rawCached = prefs.loadCachedArticles()
             val cached = withContext(Dispatchers.Default) { rawCached.map(::backfillArticleCountry) }
@@ -115,8 +141,14 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 config = initialConfig,
                 articles = _rawArticles.value,
                 saved = initialSaved,
-                savedNotes = initialNotes
+                savedNotes = initialNotes,
+                aiPicks = _aiPicks.value
             )
+            if (initialConfig.aiPicksEnabled &&
+                (cachedAiPicks == null || aiPicksClient.isCacheStale(cachedAiPicks.fetchedAtMs))
+            ) {
+                refreshAiPicks(force = false)
+            }
             val prioritizedCached = prioritizedMissingForEnrichment(
                 articles = cached,
                 config = initialConfig,
@@ -384,7 +416,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         quickJournalId: String?,
         quickCategoryId: String?,
         quickPublicationType: String?,
-        onlyWatchlist: Boolean
+        onlyWatchlist: Boolean,
+        aiPicks: Map<String, AiPickEntry> = _aiPicks.value
     ): FeedSnapshot {
         val effectiveWatchlistFilter = onlyWatchlist && config.watchlistKeywords.isNotEmpty()
         val baseProcessed = FeedEngine.processFeed(
@@ -394,7 +427,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             quickJournalId = quickJournalId,
             quickCategoryId = quickCategoryId,
             quickPublicationType = quickPublicationType,
-            onlyWatchlistMatches = false
+            onlyWatchlistMatches = false,
+            aiPicks = aiPicks
         )
         val watchlistMatches = if (config.watchlistKeywords.isEmpty()) {
             0
@@ -410,10 +444,12 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             baseProcessed
         }
+        val hasAiPickFilter = config.aiPicksEnabled && config.aiPickFilter != AiPickFilter.ALL
         val hasQuickFilter = !quickJournalId.isNullOrBlank() ||
             !quickCategoryId.isNullOrBlank() ||
             !quickPublicationType.isNullOrBlank() ||
-            effectiveWatchlistFilter
+            effectiveWatchlistFilter ||
+            hasAiPickFilter
         val dividerIndex = if (hasQuickFilter) {
             null
         } else {
@@ -442,7 +478,8 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
         quickJournalId: String? = _uiState.value.quickJournalFilterId,
         quickCategoryId: String? = _uiState.value.quickCategoryFilterId,
         quickPublicationType: String? = _uiState.value.quickPublicationTypeFilter,
-        onlyWatchlist: Boolean = _uiState.value.isWatchlistFilterActive
+        onlyWatchlist: Boolean = _uiState.value.isWatchlistFilterActive,
+        aiPicks: Map<String, AiPickEntry> = _aiPicks.value
     ) {
         val snapshot = computeFeedSnapshot(
             articles = articles,
@@ -451,13 +488,17 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
             quickJournalId = quickJournalId,
             quickCategoryId = quickCategoryId,
             quickPublicationType = quickPublicationType,
-            onlyWatchlist = onlyWatchlist
+            onlyWatchlist = onlyWatchlist,
+            aiPicks = aiPicks
         )
         val filteredSaved = FeedEngine.filterAndSortSaved(
             articles = saved,
             sortOption = config.savedSortOption,
             searchQuery = savedSearchQuery,
-            notesByArticleId = savedNotes
+            notesByArticleId = savedNotes,
+            aiPicks = aiPicks,
+            aiPickFilter = config.aiPickFilter,
+            aiPicksEnabled = config.aiPicksEnabled
         )
         _uiState.update {
             it.copy(
@@ -474,13 +515,18 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
                 isWatchlistFilterActive = snapshot.effectiveWatchlistFilter,
                 watchlistMatchCount = snapshot.watchlistMatchCount,
                 totalFetchedCount = articles.size,
-                searchQuery = searchQuery
+                searchQuery = searchQuery,
+                aiPicks = aiPicks,
+                aiPicksCount = aiPicks.size
             )
         }
     }
 
     fun refreshFeed(force: Boolean = true) {
         val currentConfig = _uiState.value.config
+        if (force && currentConfig.aiPicksEnabled) {
+            refreshAiPicks(force = true)
+        }
         val sig = querySignature(currentConfig)
         if (!force && sig == lastFetchedSignature && _rawArticles.value.isNotEmpty()) {
             return
@@ -916,6 +962,77 @@ class ContagiousViewModel(application: Application) : AndroidViewModel(applicati
     fun setHideLettersAndEditorials(hide: Boolean) {
         viewModelScope.launch {
             prefs.updateHideLettersAndEditorials(hide)
+        }
+    }
+
+    fun setAiPickFilter(filter: AiPickFilter) {
+        viewModelScope.launch {
+            prefs.updateAiPickFilter(filter)
+        }
+    }
+
+    fun setAiPicksEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.updateAiPicksEnabled(enabled)
+            if (enabled && (_aiPicks.value.isEmpty() || aiPicksClient.isCacheStale(aiPicksFetchedAtMs))) {
+                refreshAiPicksInternal(force = false)
+            }
+        }
+    }
+
+    fun setShowAiPickBadges(show: Boolean) {
+        viewModelScope.launch {
+            prefs.updateShowAiPickBadges(show)
+        }
+    }
+
+    fun refreshAiPicks(force: Boolean = true) {
+        if (!_uiState.value.config.aiPicksEnabled) return
+        refreshAiPicksInternal(force = force)
+    }
+
+    private fun refreshAiPicksInternal(force: Boolean) {
+        if (!force && _aiPicks.value.isNotEmpty() && !aiPicksClient.isCacheStale(aiPicksFetchedAtMs)) {
+            return
+        }
+        if (aiPicksJob?.isActive == true) return
+        aiPicksJob = viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingAiPicks = true) }
+            try {
+                val refreshed = aiPicksClient.fetchAndCache(getApplication())
+                if (refreshed != null) {
+                    aiPicksFetchedAtMs = refreshed.fetchedAtMs
+                    _aiPicks.value = refreshed.envelope.picks
+                    _uiState.update {
+                        it.copy(
+                            aiPicks = refreshed.envelope.picks,
+                            aiPicksUpdatedAt = refreshed.envelope.updatedAt.takeIf { ts -> ts.isNotBlank() },
+                            aiPicksCount = refreshed.envelope.picks.size
+                        )
+                    }
+                    applyState(aiPicks = refreshed.envelope.picks)
+                }
+            } finally {
+                _uiState.update { it.copy(isRefreshingAiPicks = false) }
+            }
+        }
+    }
+
+    fun openAiPickSheet(article: Article, entry: AiPickEntry) {
+        _uiState.update {
+            it.copy(
+                aiPickSheetArticle = article,
+                aiPickSheetEntry = entry
+            )
+        }
+    }
+
+    fun dismissAiPickSheet() {
+        _uiState.update {
+            it.copy(
+                aiPickSheetArticle = null,
+                aiPickSheetEntry = null
+            )
         }
     }
 

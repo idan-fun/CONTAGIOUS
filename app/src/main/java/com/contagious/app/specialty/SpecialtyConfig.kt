@@ -49,6 +49,13 @@ interface SpecialtyConfig {
     val bannerContentDescription: String
     val countryBannerBaseUrls: List<String>
 
+    /**
+     * Optional URL to a rolling AI Picks JSON feed matching [com.contagious.app.model.AiPicksEnvelope].
+     * Return null if the specialty does not publish an AI Picks feed.
+     */
+    val aiPicksUrl: String?
+        get() = null
+
     // Optional Theme Palettes (override to customize brand accents per specialty)
     val darkPalette: ContagiousColorPalette
         get() = DarkContagiousPalette

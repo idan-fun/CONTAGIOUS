@@ -58,11 +58,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.contagious.app.model.AiPickEntry
+import com.contagious.app.model.AiPickFilter
+import com.contagious.app.model.AiPicksMatcher
 import com.contagious.app.model.Article
 import com.contagious.app.model.FeedConfig
 import com.contagious.app.model.FeedEngine
 import com.contagious.app.model.SortOption
 import com.contagious.app.ui.ContagiousUiState
+import com.contagious.app.ui.components.AiPickFilterBar
 import com.contagious.app.ui.components.FloatingBackToTopButton
 import com.contagious.app.ui.components.SortBar
 import com.contagious.app.ui.components.SwipeableArticleCard
@@ -73,10 +77,12 @@ import kotlinx.coroutines.launch
 fun SavedScreen(
     uiState: ContagiousUiState,
     onSelectSort: (SortOption) -> Unit,
+    onSelectAiPickFilter: (AiPickFilter) -> Unit = {},
     onSearchChange: (String) -> Unit,
     onOpenFullText: (Article) -> Unit,
     onOpenAuthorProfile: (Article) -> Unit,
     onOpenCitations: (Article) -> Unit = {},
+    onOpenAiPick: (Article, AiPickEntry) -> Unit = { _, _ -> },
     onShareArticle: (Article) -> Unit = {},
     onUpdateArticleNote: (articleId: String, note: String) -> Unit = { _, _ -> },
     onReturnToFeed: (Article) -> Unit,
@@ -332,6 +338,13 @@ fun SavedScreen(
                                 onSelectSort = onSelectSort
                             )
 
+                            if (config.aiPicksEnabled) {
+                                AiPickFilterBar(
+                                    selectedFilter = config.aiPickFilter,
+                                    onSelectFilter = onSelectAiPickFilter
+                                )
+                            }
+
                             if (totalSavedCount >= 3 || uiState.savedSearchQuery.isNotBlank()) {
                                 OutlinedTextField(
                                     value = uiState.savedSearchQuery,
@@ -392,6 +405,8 @@ fun SavedScreen(
 
                     if (savedArticles.isEmpty()) {
                         item(key = "saved_search_empty") {
+                            val hasSearch = uiState.savedSearchQuery.isNotBlank()
+                            val hasAiPickFilter = config.aiPicksEnabled && config.aiPickFilter != AiPickFilter.ALL
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -403,20 +418,39 @@ fun SavedScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = "No saved articles matching \"${uiState.savedSearchQuery.trim()}\"",
+                                        text = when {
+                                            hasSearch -> "No saved articles matching \"${uiState.savedSearchQuery.trim()}\""
+                                            hasAiPickFilter -> "No saved ${config.aiPickFilter.label} articles"
+                                            else -> "No matching saved articles"
+                                        },
                                         color = ContagiousColors.TextPrimary,
                                         fontSize = 15.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center
                                     )
-                                    Button(
-                                        onClick = { onSearchChange("") },
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = ContagiousColors.Sky,
-                                            contentColor = ContagiousColors.OnSky
-                                        )
-                                    ) {
-                                        Text("Clear Search", fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (hasSearch) {
+                                            Button(
+                                                onClick = { onSearchChange("") },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = ContagiousColors.Sky,
+                                                    contentColor = ContagiousColors.OnSky
+                                                )
+                                            ) {
+                                                Text("Clear Search", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (hasAiPickFilter) {
+                                            Button(
+                                                onClick = { onSelectAiPickFilter(AiPickFilter.ALL) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = ContagiousColors.Emerald,
+                                                    contentColor = ContagiousColors.OnEmerald
+                                                )
+                                            ) {
+                                                Text("Show All", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -428,6 +462,9 @@ fun SavedScreen(
                         ) { article ->
                             val matchedWatchlist = remember(article.id, config.watchlistKeywords) {
                                 FeedEngine.findMatchedWatchlistKeywords(article, config.watchlistKeywords)
+                            }
+                            val aiPick = remember(article.id, article.pmid, article.doi, uiState.aiPicks) {
+                                AiPicksMatcher.resolvePick(article, uiState.aiPicks)
                             }
                             SwipeableArticleCard(
                                 article = article,
@@ -442,6 +479,9 @@ fun SavedScreen(
                                 highlightSearchQuery = uiState.savedSearchQuery,
                                 savedNote = uiState.savedArticleNotes[article.id],
                                 onEditNote = { editingNoteArticle = it },
+                                aiPick = aiPick,
+                                showAiPickBadge = config.aiPicksEnabled && config.showAiPickBadges,
+                                onAiPickClick = onOpenAiPick,
                                 fontScale = config.fontScale,
                                 modifier = Modifier.animateItem()
                             )
