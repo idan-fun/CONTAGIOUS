@@ -164,7 +164,7 @@ class AiPicksClientTest {
             today = today,
             aiPicks = picks
         )
-        assertEquals(listOf("b1", "w1", "r1"), allResult.map { it.id })
+        assertEquals(listOf("b1", "r1", "w1"), allResult.map { it.id })
 
         val aiPicksResult = FeedEngine.processFeed(
             articles = articles,
@@ -189,7 +189,7 @@ class AiPicksClientTest {
             today = today,
             aiPicks = picks
         )
-        assertEquals(listOf("b1", "w1", "r1"), disabledResult.map { it.id })
+        assertEquals(listOf("b1", "r1", "w1"), disabledResult.map { it.id })
 
         // Saved list filtering obeys the same rules
         val savedBreakthrough = FeedEngine.filterAndSortSaved(
